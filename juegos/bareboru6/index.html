@@ -186,7 +186,9 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB6_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.19.0',ASSET_V='2';
+var APP_VERSION='0.20.0',ASSET_V='2';
+/* 0.20.0 (Carlos, 23 dic.): la defensa del rival tampoco tiene ya balones fantasma en remates, toques y bloqueos: si le cae encima lo toca y se
+   le va, y si no llega se ve que no llego. La cuenta que decide es la de siempre. Ver DEFENSA DEL RIVAL. ?defensa=0 vuelve a la de antes. */
 /* 0.19.0 (Carlos, 23 dic.): recepcion del saque rival con una sola regla para decidir y moverse (sin aces fantasma: antes el receptor llegaba
    y el juego no lo dejaba tocar el balon) y memoria del saque: si repites la zona, el rival se corre hacia alli. Ver RECEPCION DEL SAQUE
    RIVAL. ?recep=0 vuelve a la de antes; ?memoria=0 deja la recepcion nueva sin memoria. Pruebas: pruebas/recepcion. */
@@ -1535,6 +1537,20 @@ function memForma(){R.rs=null;if(!MEM_ON||!RECEP_ON||NET.on||TUT.on||G.serving!=
     var K=[1,1];for(k=0;k<2;k++)for(e=k?'z':'x';K[k]>0;K[k]-=0.1){ok=true;for(i=0;i<MEM_ORD.length;i++){q=MEM_ORD[i];if(q[2]!==e)continue;a=Z[q[0]];b=Z[q[1]];if(a[e]>=b[e])continue;
         S=[0,0];for(p=0;p<3;p++){if(o.pass[p].idx===a.i)S[0]=sh[p][e]*K[k];if(o.pass[p].idx===b.i)S[1]=sh[p][e]*K[k];}if(a[e]+S[0]>b[e]+S[1]-Math.min(0.1,b[e]-a[e])+1e-6)ok=false;}if(ok)break;}
     S={};for(i=0;i<3;i++)S[o.pass[i].idx]={x:sh[i].x*Math.max(0,K[0]),z:sh[i].z*Math.max(0,K[1])};R.rs=S;}catch(e){if(window.console)console.error(e);}}
+/* ======================= DEFENSA DEL RIVAL (0.20.0; ?defensa=0 vuelve a la de antes) =======================
+   Remates, toques, balones del bloqueo y libres. Si el rival la saca o no lo decide la cuenta de siempre (aiFirstPlan): el balance no cambia.
+   Lo que cambia es el cuerpo: antes, cuando la cuenta decia que no, el defensor igual se deslizaba hasta el balon y no lo tocaba.
+     le cae a DEF_TOCA o menos: lo toca y se le va fuera (n.rota). El punto y el merito son del que ataco o bloqueo (R.rota en ballDown).
+     mas lejos: reacciona, corre y se lanza, y queda corto a la vista.
+     si la saca: tambien reacciona antes de arrancar. */
+var DEF_ON=true,DEF_TOCA=0.95;
+try{if(new URLSearchParams(location.search).get('defensa')==='0')DEF_ON=false;}catch(e){}
+function defMov(F,n,d){try{var A=D.ai,p=n.pl,T=n.t-F.t,lk=Math.max(0,p.lock-tG),rt=Math.max(Math.min(A.react,0.4*T),lk),corre=A.spd*Math.max(0,T-rt-REC_ARR),falta,k;
+    if(lk>T-0.1&&!n.ok){n.rec=true;n.esp=1e9;p.task=null;return;} /* viene cayendo de un salto o levantandose de una plancha: no se mueve ni hace el gesto */
+    if(!n.ok&&d<=DEF_TOCA){n.ok=true;n.rota=true;n.save=false;n.grade='x';}
+    n.rec=true;n.esp=F.t+rt;
+    if(n.ok){n.g=Math.max(0,d-corre);p.task={x:n.p.x,z:n.p.z-0.1,t0:tG+rt};p.maxV=clamp((d-0.3)/Math.max(0.1,T-rt-0.05),A.spd,8.5);return;}
+    falta=Math.max(DEF_TOCA,d-corre);k=(d-falta)/d;n.g=falta+0.4;p.task={x:p.x+(n.p.x-p.x)*k,z:p.z+(n.p.z-p.z)*k,t0:tG+rt};p.maxV=A.spd;}catch(e){if(window.console)console.error(e);}}
 function aiFirstPlan(F,n){var s=-1,best=null,bm=-1e9,bmax=1,bd=0;
   if(!F.inb&&!inBounds(F.land,0.3)){R.next=null;return;}
   if(RECEP_ON&&F.kind==='serve'){recepPlan(F,n,LU(1).pass);return;}
@@ -1545,12 +1561,12 @@ function aiFirstPlan(F,n){var s=-1,best=null,bm=-1e9,bmax=1,bd=0;
   if(!n.ok&&bm>-0.5&&F.inb&&!F.special&&Math.random()<0.35){n.ok=true;n.save=true;}
   var slack=clamp(bm/Math.max(0.2,bmax),0,1),q=0.3*(1-F.pace)+0.7*clamp(slack*1.4,0,1)+D.ai.skill+rnd(-0.12,0.12);if(slack<0.12)q-=0.2;if(F.special)q-=0.3;
   n.grade=q>=0.62?'a':(q>=0.45?'b':(q>=0.3?'c':(q>=0.17?'d':'x')));n.slack=slack;if(n.save){n.grade=Math.random()<0.3?'c':'d';n.slack=0;}
-  best.task={x:n.p.x,z:n.p.z+0.1*s};best.maxV=n.ok?clamp(bd/Math.max(0.12,(n.t-F.t)-0.12),D.ai.spd,9.5):D.ai.spd;}
+  best.task={x:n.p.x,z:n.p.z+0.1*s};best.maxV=n.ok?clamp(bd/Math.max(0.12,(n.t-F.t)-0.12),D.ai.spd,9.5):D.ai.spd;if(DEF_ON&&F.kind!=='serve')defMov(F,n,bd);}
 
 var GRT={a:{sym:'#',es:'Perfecto',en:'Perfect',col:VOL},b:{sym:'+',es:'Bueno',en:'Good',col:CFG.acc},c:{sym:'!',es:'Jugable',en:'Playable',col:HUESO},d:{sym:'0',es:'Bola de emergencia',en:'Emergency ball',col:'#ff8a7a'}};
 function resolveFirst(n,F){var pl=n.pl;
   if(n.team===1){if(!n.ok)return;R.contacts++;if(n.save){G.st.aiDive++;burst(new V3(pl.x,0.15,pl.z),['#d8dce6','#ffffff'],10);pop('',L('La salvaron','They saved it'),'#ff8a7a');}
-    if(n.grade==='x'){var o=rnd(-5,5);R.F=flightToFloor('shank',ball.position,{x:clamp(pl.x+o,-7,7),z:-rnd(10.5,13)},1.15);R.F.to=1;R.last={team:1,pl:pl,type:'shank'};R.note='shank';if(R.atk&&F.to===1&&(F.kind==='spike'||F.kind==='tip'))G.st.kill++;sBump();return;}
+    if(n.grade==='x'){var o=rnd(-5,5);if(n.rota){R.rota=R.last;R.rotaT=tG;}R.F=flightToFloor('shank',ball.position,{x:clamp(pl.x+o,-7,7),z:-rnd(10.5,13)},n.rota?0.8:1.15);R.F.to=1;R.last={team:1,pl:pl,type:'shank'};R.note='shank';if(!n.rota&&R.atk&&F.to===1&&(F.kind==='spike'||F.kind==='tip'))G.st.kill++;sBump();return;}
     sBump();makePass(1,pl,n.grade);return;}
   var d=hyp(pl.x-n.p.x,pl.z-n.p.z),want=(F.inb&&F.kind!=='blockback')||R.recv.press!=null;
   if(!want||d>0.75)return;
@@ -1745,6 +1761,7 @@ function userBlockJump(){var u=R.blkU,n=R.next,F=R.F,hit=F.t0+n.t,e=tG-(hit-BLK_
 /* ---------- fin del rally ---------- */
 function ballDown(){var F=R.F,Ld=F.land,inb=inBounds(Ld,0.1),side=sideOf(Ld.z),last=R.last||{team:G.serving,type:'serve'},w=inb?1-side:1-last.team,rs='',why='';
   var p=fPos(F,F.tF,new V3());burst(p,['#ffffff'],8);sFloor(golpePiso(p,F,inb));impact(p.x,p.z,inb?(w===0?CFG.acc:'#ff8a7a'):'#ffffff',inb?3.4:2,0.7);
+  if(R.rota&&last.type==='shank'){last=R.rota;R.note='';inb=true;w=0;} /* 0.20.0: se le fue al defensor: cuenta como cayo en su cancha */
   var ty=last.type;
   if(inb&&last.team===w){if(ty==='serve'){rs=L('Ace','Ace');if(w===0){G.st.ace++;callout('Ace',VOL);addSp(14);}}else if(ty==='spike'){rs=L('Remate ganador','Kill');if(w===0){G.st.kill++;addSp(14);}else G.st.aiKill++;}
     else if(ty==='tip'){rs=L('Toque ganador','Tip kill');if(w===0)G.st.kill++;else G.st.aiKill++;}else if(ty==='block'||ty==='soft'){rs=L('Punto de bloqueo','Block point');if(w===0)G.st.blk++;else G.st.blocked++;}
@@ -1760,7 +1777,7 @@ function ballDown(){var F=R.F,Ld=F.land,inb=inBounds(Ld,0.1),side=sideOf(Ld.z),l
   else{if(ty==='spike'&&R.atk&&R.atk.tg===0)why=L('Tiempo perfecto y zona libre','Perfect timing into open court');else if(ty==='block')why=L('Leíste al atacante y saltaste a tiempo','You read the hitter and jumped on time');}
   /* rebote corto */
   var vq=F.vl||F.v;var nf=mkFlight('dead',new V3(p.x,BALL_R,p.z),new V3(p.x+vq.x*0.22,BALL_R,p.z+vq.z*0.22),0.42);nf.b=1;R.F=nf;R.next=null;
-  REP.arm=!BOT.sim&&!NET.on&&inb&&last.team===w&&(ty==='spike'||ty==='block'||ty==='serve'||ty==='tip');REP.who=last.pl||null;REP.tEnd=tG;
+  REP.arm=!BOT.sim&&!NET.on&&inb&&last.team===w&&(ty==='spike'||ty==='block'||ty==='serve'||ty==='tip');REP.who=last.pl||null;REP.tEnd=R.rota?R.rotaT+0.25:tG;
   estPunto(w,ty,inb,last);
   SB.pt={w:w,ace:inb&&last.team===w&&ty==='serve',blk:inb&&last.team===w&&(ty==='block'||ty==='soft'),kill:inb&&last.team===w&&(ty==='spike'||ty==='tip'),pl:last.pl||null,nom:snNom(last.pl),long:R.contacts>=9,ty:ty,out:!inb,net:inb&&R.note==='net'};
   tcErr(w,ty,inb,last);
@@ -2504,7 +2521,7 @@ function liveAI(){var n=R.next,F=R.F,b=R.aiBlk,tC,p,d,i,e;
   if(!n||!F)return;
   if(n.team===1){if(NET.on)return;
     if(n.type==='hit'&&!n.pre&&n.pl&&n.p&&lectOn()&&(MLV==='easy'||F.t>=n.t-0.58))n.pre=aiAim(n.p.x);
-    if(n.type==='first'&&n.rec){if(!n.an&&n.pl&&n.t-F.t<0.4){n.an=true;recepGesto(n,F);}}
+    if(n.type==='first'&&n.rec){if(!n.an&&n.pl&&n.t-F.t<0.4&&(n.esp==null||F.t>=n.esp)){n.an=true;recepGesto(n,F);}}
     else if(n.type==='first'&&!n.an&&n.pl&&n.t-F.t<0.5){n.an=true;var dive=!n.ok||n.slack<0.3;tC=F.t0+n.t;
       setAct(n.pl,dive?diveClip(n.pl,n.p):(F.pace>0.78?'defensa_rodilla':'recibo_frente'),tC,{lead:0.4,tail:dive?0.9:0.45,fout:0.35});if(dive){n.pl.task=null;n.pl.glide={x:n.p.x,z:n.p.z,t:tC,v:n.ok?12:8.5};n.pl.lock=tC+1.0;}}
     if(n.type==='hit'&&!n.gl&&F.t>=n.t-TAKE){n.gl=true;n.pl.task=null;tC=F.t0+n.t;n.pl.glide={x:n.p.x,z:n.p.z-0.32,t:tC};n.pl.lock=tC+0.42;}
