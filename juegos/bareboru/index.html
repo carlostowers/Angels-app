@@ -151,7 +151,10 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB3_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.6.8',ASSET_V='2';
+var APP_VERSION='0.7.0',ASSET_V='2';
+/* 0.7.0 (Carlos, 23 dic.): recepcion del saque rival con una sola regla para decidir y moverse (sin aces fantasma: antes el receptor llegaba
+   y el juego no lo dejaba tocar el balon) y memoria del saque: si repites la zona, el rival se corre hacia alli. Ver RECEPCION DEL SAQUE
+   RIVAL. ?recep=0 vuelve a la de antes; ?memoria=0 deja la recepcion nueva sin memoria. Pruebas: pruebas/recepcion. */
 /* 0.6.8 (Carlos, 20 nov.): en el arbitro se asomaba la piel en los hombros (el cuerpo trae camiseta sin mangas): la mascara
    repintada ahora cubre tambien la parte de arriba de los hombros y de la espalda. El cuello y los antebrazos siguen con piel. */
 /* 0.6.7 (Carlos, 20 nov.): texturas KTX2 de la arena, la utileria, la cancha, el piso y los cuerpos (la tarjeta de video las lee
@@ -1181,9 +1184,9 @@ function archBack(p){try{var tb=tG-p.act.tC,a=clamp((tb+0.22)/0.22,0,1)*clamp(1-
 
 /* ======================= REGLAS Y ESTADO ======================= */
 var DIFFS={
-  easy:{winP:0.11,winG:0.26,magR:2.4,digR:1.9,attR:2.3,spikeTS:0.55,setTS:0.75,airTS:0.6,ai:{spd:4.2,react:0.34,skill:-0.10,srvT:1.75,spread:1.0,atDef:0.60,v0:12,v1:15,err:0.12,blkV:3.0,blkP:0.50,smart:0.30,jump:0,read:0}},
-  normal:{winP:0.085,winG:0.20,magR:1.9,digR:1.45,attR:1.8,spikeTS:0.75,setTS:0.9,airTS:1,ai:{spd:4.8,react:0.26,skill:0,srvT:1.5,spread:1.8,atDef:0.42,v0:15,v1:18,err:0.07,blkV:4.2,blkP:0.72,smart:0.55,jump:0.25,read:0.9}},
-  hard:{winP:0.065,winG:0.15,magR:1.5,digR:1.1,attR:1.4,spikeTS:1,setTS:1,airTS:1,ai:{spd:4.9,react:0.24,skill:0.04,srvT:1.3,spread:2.6,atDef:0.42,v0:16.5,v1:19.5,err:0.05,blkV:5.2,blkP:0.86,smart:0.65,jump:0.5,read:1.1}}};
+  easy:{winP:0.11,winG:0.26,magR:2.4,digR:1.9,attR:2.3,spikeTS:0.55,setTS:0.75,airTS:0.6,ai:{rec:0,lee:0.16,mem:0.6,spd:4.2,react:0.34,skill:-0.10,srvT:1.75,spread:1.0,atDef:0.60,v0:12,v1:15,err:0.12,blkV:3.0,blkP:0.50,smart:0.30,jump:0,read:0}},
+  normal:{winP:0.085,winG:0.20,magR:1.9,digR:1.45,attR:1.8,spikeTS:0.75,setTS:0.9,airTS:1,ai:{rec:-0.02,lee:0.09,mem:0.8,spd:4.8,react:0.26,skill:0,srvT:1.5,spread:1.8,atDef:0.42,v0:15,v1:18,err:0.07,blkV:4.2,blkP:0.72,smart:0.55,jump:0.25,read:0.9}},
+  hard:{winP:0.065,winG:0.15,magR:1.5,digR:1.1,attR:1.4,spikeTS:1,setTS:1,airTS:1,ai:{rec:0.04,lee:0.06,mem:1,spd:4.9,react:0.24,skill:0.04,srvT:1.3,spread:2.6,atDef:0.42,v0:16.5,v1:19.5,err:0.05,blkV:5.2,blkP:0.86,smart:0.65,jump:0.5,read:1.1}}};
 var D=DIFFS.easy,ASSIST=false;
 var HC=0.75,H_SET=2.0,H_SPIKE=3.05,TAKE=0.33,BLK_LEAD=0.28,USER_V=5.8,MATE_V=5.6,MAG_T=0.45,BW=0.62,WIN_PTS=15,REC_LEAD=0.12,HIT_LEAD=0.05;
 /* SALTO (0.7.2): SALTO va de 0 a 1 y sale de ?salto=0..100 (0 = el salto de 0.7.1). TAKE y BLK_LEAD se recalculan en jfInit al cargar los clips */
@@ -1295,7 +1298,7 @@ function addSp(v){if(!G||G.sp==null)return;var was=G.sp;G.sp=clamp(G.sp+v,0,100)
 function serverOf(t){return TEAM[t].pl[G.srv[t]];}
 function startPoint(snap){var st=G.serving;
   R={F:null,next:null,touches:0,last:null,mode:['def','def'],choose:null,att:null,recv:null,blkU:null,srv:null,note:'',why:'',contacts:0,aiBlk:null,pass:null,aiSet:null,lane:null};
-  R.mode[st]='serve';R.mode[1-st]='recv';CTRL=null;G.phase='pre';G.tPh=0;tsGoal=1;
+  memForma();R.mode[st]='serve';R.mode[1-st]='recv';CTRL=null;G.phase='pre';G.tPh=0;tsGoal=1;
   var sv=serverOf(st);
   if(st===0)R.srv={type:'float',aim:{x:0,z:-6.2},stage:0,press:null,pl:sv};
   else R.srv={type:Math.random()<D.ai.jump?'jump':'float',stage:0,press:null,pl:sv};
@@ -1330,8 +1333,51 @@ function setupFirst(F,team){F.to=team;R.touches=0;R.next=null;
   for(var ci=0;ci<ALL.length;ci++)ALL[ci].task=null;
   if(team===0){n.pl=nearestUs(n.p);setCtrl(n.pl);R.recv={press:null,d0:null,anim:false,dv:false,save:false};}
   else aiFirstPlan(F,n);}
+/* ======================= RECEPCION DEL SAQUE RIVAL (0.7.0; ?recep=0 vuelve a la de antes) =======================
+   Antes la maquina decidia con una cuenta (reaccion x 2.2) si el receptor llegaba, pero el cuerpo salia sin reaccion y si llegaba: se paraba
+   sobre el balon y no lo tocaba (ace fantasma). Ahora la decision y el cuerpo usan la misma regla: el receptor lee el saque (rt), arranca
+   despues de leer, corre a la velocidad de su nivel y al contacto queda a una distancia g del balon.
+     g hasta REC_PIE: la toma de pie, con la misma distancia que se le pide a tu jugador (0.75 m).
+     g hasta REC_PIE + REC_PLA: plancha; la controla o se le va, segun el nivel y lo estirado que llega.
+     mas lejos: ace, y se ve que no llego.
+   La calidad del pase sale del tiempo que le sobra para plantarse, de la velocidad del saque y de su nivel (ai.rec); a veces lee mal
+   (ai.lee). El receptor no conoce el destino hasta el golpe. Los numeros se ajustaron con pruebas/recepcion (metas internas de juego). */
+var RECEP_ON=true,REC_PIE=0.75,REC_PLA=0.55,REC_ARR=0.077,REC_COM=0.7,REC_RUI=0.3,REC_LEC=1.35,REC_BAS=0.15,REC_SOB=0.57;
+try{if(new URLSearchParams(location.search).get('recep')==='0')RECEP_ON=false;}catch(e){}
+function recepPlan(F,n,pool){var A=D.ai,T=n.t-F.t,mal=Math.random()<(A.lee||0)*(F.pace>0.78?1:0.5),rt=A.react*REC_LEC*rnd(0.85,1.15)*(mal?1.4:1),best=null,bg=1e9,bd=0,i,p,d,g;
+  for(i=0;i<pool.length;i++){p=pool[i];d=hyp(p.x-n.p.x,p.z-n.p.z);g=d-A.spd*Math.max(0,T-rt-Math.max(0,p.lock-tG)-REC_ARR);if(g<bg){bg=g;best=p;bd=d;}}
+  var S=clamp((REC_PIE-bg)/A.spd/REC_COM,0,1),q=REC_BAS+0.25*(1-F.pace)+REC_SOB*S+(A.rec||0)-(mal?0.45:0)+(rnd(-1,1)+rnd(-1,1))*0.5*REC_RUI,pc;
+  n.pl=best;n.ok=true;n.save=false;n.g=bg;n.slack=S;n.rec=true;
+  n.grade=q>=0.62?'a':(q>=0.45?'b':(q>=0.3?'c':(q>=0.17?'d':'x')));
+  if(bg>REC_PIE){n.slack=0;if(bg>REC_PIE+REC_PLA)n.ok=false;
+    else{pc=clamp(0.62+(A.rec||0)*1.5,0.2,0.9)*(1-0.6*(bg-REC_PIE)/REC_PLA);if(Math.random()<pc){n.save=true;n.grade=Math.random()<0.3?'c':'d';}else n.grade='x';}}
+  best.task={x:n.p.x,z:n.p.z-0.1,t0:tG+rt};best.maxV=A.spd;memGuarda(n);}
+/* gesto del receptor rival: de pie (con el lado que toca), o plancha si el balon le queda a mas de 30 cm; la plancha estira al jugador hasta
+   dejar el balon al alcance de la mano, y si no llegaba se queda corto de verdad */
+function recepGesto(n,F){var p=n.pl,tC=F.t0+n.t,dx=n.p.x-p.x,dz=n.p.z-p.z,d=hyp(dx,dz)||1,falta,k,sd;
+  if(n.g<=0.3){sd=sideOfPl(p,n.p.x,n.p.z);setAct(p,F.pace>0.78?'defensa_rodilla':(n.g<0.1||Math.abs(sd)<0.3?'recibo_frente':(sd>0?'recibo_der':'recibo_izq')),tC,{lead:0.4,tail:0.45,fout:0.35});return;}
+  falta=n.ok?0.35:Math.max(0.95,n.g-0.4);k=Math.max(0,d-falta)/d;
+  setAct(p,diveClip(p,n.p),tC,{lead:0.4,tail:0.9,fout:0.35});p.task=null;p.glide={x:p.x+dx*k,z:p.z+dz*k,t:tC,v:8.5};p.lock=tC+1.0;}
+/* memoria del saque (?memoria=0 la quita): los receptores rivales se corren hacia donde les vienes sacando, poco a poco, caminando antes del
+   saque y sin romper el orden de rotacion. Guarda los ultimos 8 puntos de recepcion en cancha; pesan mas los recientes y los que dieron punto.
+   Si repartes el saque la confianza baja y vuelven a su formacion. ai.mem es cuanto se ajusta cada nivel. */
+var MEM_ON=true,MEM_DEC=0.72,MEM_MAX=1.6,MEM_RESTO=0.45;
+try{if(new URLSearchParams(location.search).get('memoria')==='0')MEM_ON=false;}catch(e){}
+function memGuarda(n){try{var L0=G.sm||(G.sm=[]);L0.push({x:-n.p.x,z:-n.p.z,r:(!n.ok||n.grade==='x')?1:0});if(L0.length>8)L0.shift();}catch(e){}}
+/* B: puestos de los receptores en coordenadas de su equipo; devuelve cuanto se corre cada uno, o null */
+function memAjuste(B){var L0=G&&G.sm,m=L0?L0.length:0,W=0,cx=0,cz=0,v=0,i,w,o,j=-1,bd=1e9,d,cf,mv,dx,dz,out=[];if(m<2||!(D.ai.mem>0))return null;
+  for(i=0;i<m;i++){o=L0[i];w=Math.pow(MEM_DEC,m-1-i)*(o.r?1.5:1);W+=w;cx+=w*o.x;cz+=w*o.z;}cx/=W;cz/=W;
+  for(i=0;i<m;i++){o=L0[i];w=Math.pow(MEM_DEC,m-1-i)*(o.r?1.5:1);v+=w*((o.x-cx)*(o.x-cx)+(o.z-cz)*(o.z-cz));}
+  cf=clamp((W-1)/2,0,1)*clamp(1.25-Math.sqrt(v/W)/2.4,0,1)*D.ai.mem;if(cf<0.08)return null;
+  for(i=0;i<B.length;i++){d=hyp(B[i].x-cx,B[i].z-cz);if(d<bd){bd=d;j=i;}}
+  if(bd<0.6)return null;dx=(cx-B[j].x)/bd;dz=(cz-B[j].z)/bd;mv=Math.min(MEM_MAX,bd-0.6)*cf;
+  for(i=0;i<B.length;i++){w=i===j?mv:mv*MEM_RESTO;out.push({x:clamp(B[i].x+dx*w,-4.1,4.1)-B[i].x,z:clamp(B[i].z+dz*w,2.6,7.8)-B[i].z});}
+  return out;}
+function memForma(){R.rs=null;if(!MEM_ON||!RECEP_ON||NET.on||TUT.on||G.serving!==0)return;try{var B=[],sh,b,i;for(i=1;i<3;i++){b=BASE.recv[i];B.push({x:b[0],z:b[1]});}
+    sh=memAjuste(B);if(sh)R.rs={1:sh[0],2:sh[1]};}catch(e){if(window.console)console.error(e);}}
 function aiFirstPlan(F,n){var s=-1,best=null,bm=-1e9,bmax=1,bd=0;
   if(!F.inb&&!inBounds(F.land,0.3)){R.next=null;return;}
+  if(RECEP_ON&&F.kind==='serve'){recepPlan(F,n,TEAM[1].pl);return;}
   for(var i=0;i<3;i++){var p=TEAM[1].pl[i],d=hyp(p.x-n.p.x,p.z-n.p.z),lk=Math.max(0,p.lock-tG);
     var rc=D.ai.react*(F.kind==='serve'?2.2:1),maxD=Math.max(0,(n.t-F.t)-rc-lk)*D.ai.spd+0.6,m=maxD-d;if(m>bm){bm=m;best=p;bmax=maxD;bd=d;}}
   n.pl=best;n.ok=bm>=0;n.save=false;
@@ -1545,13 +1591,13 @@ function userVel(p){var n=R.next,F=R.F,o=_uv;o.x=JX*USER_V;o.z=JZ*USER_V;o.snap=
   return o;}
 function setGoals(){for(var i=0;i<ALL.length;i++){var p=ALL[i],t=p.team,m=R?R.mode[t]:'def',b,w;
   if(NET.on&&t===1){p.task=null;if(p.nx!=null){p.gx=p.nx;p.gz=p.nz;p.maxV=10.5;continue;}}
-  if(p.task){p.gx=p.task.x;p.gz=p.task.z;continue;}
+  if(p.task){if(p.task.t0!=null&&tG<p.task.t0){p.gx=p.x;p.gz=p.z;continue;}p.gx=p.task.x;p.gz=p.task.z;continue;}
   var calm=G.phase==='pre'||G.phase==='dead'||G.phase==='menu';p.maxV=calm?6.5:(t===0?MATE_V:D.ai.spd);
   if(R&&R.aiBlk&&R.aiBlk.pl===p){var ab=R.aiBlk,gx=ab.shadeX;if(R.att&&R.att.set&&ab.tGo&&tG>=ab.tGo){gx=clamp(R.att.hp.x,-4,4);p.maxV=D.ai.blkV;}p.gx=gx;p.gz=-0.65;continue;}
   if(t===1&&p.idx!==0&&m==='def'&&D.ai.read>0&&R.att&&R.att.jumped&&!R.att.done&&!R.att.tip){w=LW(1,BASE.def[p.idx][0],BASE.def[p.idx][1]);var rx=R.att.aim.x-w.x,rz=R.att.aim.z-w.z,rl=hyp(rx,rz)||1,rm=Math.min(rl,D.ai.read);p.gx=w.x+rx/rl*rm;p.gz=w.z+rz/rl*rm;continue;}
   if(t===0&&p.idx!==0&&m==='def'&&R.next&&R.next.team===1&&R.next.type==='hit'&&R.blkU){var ch2=blockChan(R.next.p.x);if(ch2){var hx2=R.next.p.x,tw2=-sgn(hx2||1),bb=BASE.def[p.idx];p.gx=clamp(bb[0]+(ch2==='line'?tw2*0.9:-tw2*1.0),-4,4);p.gz=bb[1]+((ch2==='cross'&&sgn(bb[0])===sgn(hx2))?0.9:0);continue;}}
   if(m==='serve'){if(R.srv&&R.srv.pl===p&&(G.phase==='pre'||G.phase==='windup')){w=LW(t,1.6,9.8);p.gx=w.x;p.gz=w.z;continue;}b=BASE.def[p.idx];}
-  else if(m==='recv')b=BASE.recv[p.idx];
+  else if(m==='recv'){b=BASE.recv[p.idx];if(t===1&&R.rs&&R.rs[p.idx])b=[b[0]+R.rs[p.idx].x,b[1]+R.rs[p.idx].z];}
   else if(m==='att'){if(R.pass&&R.pass.setter===p)b=BASE.att[0];else if(R.lane&&R.lane[p.idx]!=null){b=[R.lane[p.idx]<0?-3.3:3.2,3.0];}else b=BASE.att[p.idx];}
   else b=BASE.def[p.idx];
   w=LW(t,b[0],b[1]);p.gx=w.x;p.gz=w.z;}}
@@ -1986,7 +2032,8 @@ function liveAI(){var n=R.next,F=R.F,b=R.aiBlk,tC,p,d;
   if(!n||!F)return;
   if(n.team===1){if(NET.on)return;
     if(n.type==='hit'&&!n.pre&&n.pl&&n.p&&lectOn()&&(MLV==='easy'||F.t>=n.t-0.58))n.pre=aiAim(n.p.x,true);
-    if(n.type==='first'&&!n.an&&n.pl&&n.t-F.t<0.5){n.an=true;var dive=!n.ok||n.slack<0.3;tC=F.t0+n.t;
+    if(n.type==='first'&&n.rec){if(!n.an&&n.pl&&n.t-F.t<0.4){n.an=true;recepGesto(n,F);}}
+    else if(n.type==='first'&&!n.an&&n.pl&&n.t-F.t<0.5){n.an=true;var dive=!n.ok||n.slack<0.3;tC=F.t0+n.t;
       setAct(n.pl,dive?diveClip(n.pl,n.p):(F.pace>0.78?'defensa_rodilla':'recibo_frente'),tC,{lead:0.4,tail:dive?0.9:0.45,fout:0.35});if(dive){n.pl.task=null;n.pl.glide={x:n.p.x,z:n.p.z,t:tC,v:n.ok?12:8.5};n.pl.lock=tC+1.0;}}
     if(n.type==='hit'&&!n.gl&&F.t>=n.t-TAKE){n.gl=true;n.pl.task=null;tC=F.t0+n.t;n.pl.glide={x:n.p.x,z:n.p.z-0.32,t:tC};n.pl.lock=tC+0.42;}
     return;}
