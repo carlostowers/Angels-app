@@ -186,7 +186,10 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB6_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.20.0',ASSET_V='2';
+var APP_VERSION='0.21.0',ASSET_V='2';
+/* 0.21.0 (Carlos, 23 dic.): el rival aprende de tu ataque en el partido: sus zagueros se corren hacia donde repites el remate y su central se carga
+   hacia la punta a la que mas colocas. Ver
+   EL RIVAL APRENDE DE TU ATAQUE. ?adapta=0 lo quita; ?memoria=0 quita tambien la memoria del saque. */
 /* 0.20.0 (Carlos, 23 dic.): la defensa del rival tampoco tiene ya balones fantasma en remates, toques y bloqueos: si le cae encima lo toca y se
    le va, y si no llega se ve que no llego. La cuenta que decide es la de siempre. Ver DEFENSA DEL RIVAL. ?defensa=0 vuelve a la de antes. */
 /* 0.19.0 (Carlos, 23 dic.): recepcion del saque rival con una sola regla para decidir y moverse (sin aces fantasma: antes el receptor llegaba
@@ -1321,7 +1324,7 @@ function mkOpts(team,gr,setter){var o=LU(team),tb=PB[rotOf(team)].o,out=[],s=tea
 function planBlock(o,commit){var lo=LU(1),mb=lo.MB,T=TEMPO[o.tempo].t,list=[],c=-sgn(o.x||1),rt=Math.max(0,T-D.ai.react)*D.ai.blkV*0.8;
   if(o.kind==='T1'){list.push(commit?{pl:mb,x:o.x}:{pl:mb,x:o.x,late:true});return {n:commit?1:0,list:list};}
   if(o.kind==='PIPE'||o.kind==='BIC'){list.push(commit?{pl:mb,x:o.x,late:true}:{pl:mb,x:o.x});return {n:commit?0:1,list:list};}
-  var wing=o.x<0?lo.b[2]:lo.b[0],dbl=!commit&&(Math.abs(o.x)-1.05)<=rt;
+  var wing=o.x<0?lo.b[2]:lo.b[0],dbl=!commit&&(Math.abs(o.x-(R.sh||0))-1.05)<=rt;
   if(dbl){list.push({pl:wing,x:o.x-0.15*c});list.push({pl:mb,x:o.x+0.95*c});}else list.push({pl:wing,x:o.x+0.1*c});
   return {n:dbl?2:1,list:list};}
 /* cobertura en taza alrededor del atacante */
@@ -1518,12 +1521,12 @@ var MEM_ON=true,MEM_DEC=0.72,MEM_MAX=1.6,MEM_RESTO=0.45;
 try{if(new URLSearchParams(location.search).get('memoria')==='0')MEM_ON=false;}catch(e){}
 function memGuarda(n){try{var L0=G.sm||(G.sm=[]);L0.push({x:-n.p.x,z:-n.p.z,r:(!n.ok||n.grade==='x')?1:0});if(L0.length>8)L0.shift();}catch(e){}}
 /* B: puestos de los receptores en coordenadas de su equipo; devuelve cuanto se corre cada uno, o null */
-function memAjuste(B){var L0=G&&G.sm,m=L0?L0.length:0,W=0,cx=0,cz=0,v=0,i,w,o,j=-1,bd=1e9,d,cf,mv,dx,dz,out=[];if(m<2||!(D.ai.mem>0))return null;
+function memAjuste(B,L0,mx,ds){var m=L0?L0.length:0,W=0,cx=0,cz=0,v=0,i,w,o,j=-1,bd=1e9,d,cf,mv,dx,dz,out=[];if(m<2||!(D.ai.mem>0))return null;
   for(i=0;i<m;i++){o=L0[i];w=Math.pow(MEM_DEC,m-1-i)*(o.r?1.5:1);W+=w;cx+=w*o.x;cz+=w*o.z;}cx/=W;cz/=W;
   for(i=0;i<m;i++){o=L0[i];w=Math.pow(MEM_DEC,m-1-i)*(o.r?1.5:1);v+=w*((o.x-cx)*(o.x-cx)+(o.z-cz)*(o.z-cz));}
-  cf=clamp((W-1)/2,0,1)*clamp(1.25-Math.sqrt(v/W)/2.4,0,1)*D.ai.mem;if(cf<0.08)return null;
+  cf=clamp((W-1)/2,0,1)*clamp(1.25-Math.sqrt(v/W)/(ds||2.4),0,1)*D.ai.mem;if(cf<0.08)return null;
   for(i=0;i<B.length;i++){d=hyp(B[i].x-cx,B[i].z-cz);if(d<bd){bd=d;j=i;}}
-  if(bd<0.6)return null;dx=(cx-B[j].x)/bd;dz=(cz-B[j].z)/bd;mv=Math.min(MEM_MAX,bd-0.6)*cf;
+  if(bd<0.6)return null;dx=(cx-B[j].x)/bd;dz=(cz-B[j].z)/bd;mv=Math.min(mx,bd-0.6)*cf;
   for(i=0;i<B.length;i++){w=i===j?mv:mv*MEM_RESTO;out.push({x:clamp(B[i].x+dx*w,-4.1,4.1)-B[i].x,z:clamp(B[i].z+dz*w,2.6,7.8)-B[i].z});}
   return out;}
 /* pares de la regla de posiciones por zona: [zona, zona, eje]; el primero va mas a la izquierda (x) o mas cerca de la red (z) */
@@ -1532,7 +1535,7 @@ function memForma(){R.rs=null;if(!MEM_ON||!RECEP_ON||NET.on||TUT.on||G.serving!=
     var o=R.lu[1],f=PB[rotOf(1)].p,P=TEAM[1].pl,Z={},B=[],i,k,q,p,sh,ok,a,b,e,S;
     for(i=0;i<6;i++){p=P[i];q=f[keyOf(p,o)];Z[zoneOf(p)]={x:q[0]-4.5,z:q[1],i:p.idx};}
     for(i=0;i<3;i++){q=f[keyOf(o.pass[i],o)];B.push({x:q[0]-4.5,z:q[1]});}
-    sh=memAjuste(B);if(!sh)return;
+    sh=memAjuste(B,G.sm,MEM_MAX);if(!sh)return;
     /* cada eje por su lado: lo que la regla de posiciones deja correrse a lo ancho no depende de lo que deja hacia atras */
     var K=[1,1];for(k=0;k<2;k++)for(e=k?'z':'x';K[k]>0;K[k]-=0.1){ok=true;for(i=0;i<MEM_ORD.length;i++){q=MEM_ORD[i];if(q[2]!==e)continue;a=Z[q[0]];b=Z[q[1]];if(a[e]>=b[e])continue;
         S=[0,0];for(p=0;p<3;p++){if(o.pass[p].idx===a.i)S[0]=sh[p][e]*K[k];if(o.pass[p].idx===b.i)S[1]=sh[p][e]*K[k];}if(a[e]+S[0]>b[e]+S[1]-Math.min(0.1,b[e]-a[e])+1e-6)ok=false;}if(ok)break;}
@@ -1551,6 +1554,27 @@ function defMov(F,n,d){try{var A=D.ai,p=n.pl,T=n.t-F.t,lk=Math.max(0,p.lock-tG),
     n.rec=true;n.esp=F.t+rt;
     if(n.ok){n.g=Math.max(0,d-corre);p.task={x:n.p.x,z:n.p.z-0.1,t0:tG+rt};p.maxV=clamp((d-0.3)/Math.max(0.1,T-rt-0.05),A.spd,8.5);return;}
     falta=Math.max(DEF_TOCA,d-corre);k=(d-falta)/d;n.g=falta+0.4;p.task={x:p.x+(n.p.x-p.x)*k,z:p.z+(n.p.z-p.z)*k,t0:tG+rt};p.maxV=A.spd;}catch(e){if(window.console)console.error(e);}}
+/* ======================= EL RIVAL APRENDE DE TU ATAQUE (0.21.0; ?adapta=0 lo quita) =======================
+   Solo usa lo que ya hiciste en este partido, nunca tu mira ni tu control de ahora.
+     Defensa: guarda por donde pasaron tus ultimos remates y toques segun el lado desde el que atacas. Si repites, sus zagueros se corren hacia
+     alli mientras el balon colocado va en el aire, con la misma cuenta de la memoria del saque (memAjuste): recientes y puntos pesan mas,
+     y si repartes la confianza baja.
+     Bloqueo: si casi siempre colocas hacia la misma punta, su central se corre hacia ella mientras tu pase va en el aire. Llega antes al doble
+     en ese lado y mas tarde en el otro: las burbujas lo cuentan.
+   No mueve a nadie mas rapido que antes: lo que gana en un lado lo deja en el otro. ai.mem es cuanto se ajusta cada nivel. */
+var ADA_ON=true,ADA_DEF=0.7,ADA_DIS=1.8,ADA_BLK=0.7;
+try{if(new URLSearchParams(location.search).get('adapta')==='0')ADA_ON=false;}catch(e){}
+function adaOn(){return ADA_ON&&MEM_ON&&!NET.on&&!TUT.on&&!!G;}
+function adaLado(x){return Math.abs(x)<1.6?0:sgn(x);}
+/* un remate o toque nuestro que paso el bloqueo y va dentro (hx: x del atacante; n: el punto donde se defiende, no donde cae) */
+function adaGuarda(hx,F,n){try{if(!adaOn()||!n||n.team!==1||n.type!=='first'||!inBounds(F.land,0.12))return;var A0=G.am||(G.am=[]);A0.push({s:adaLado(hx),x:-n.p.x,z:-n.p.z,r:0});if(A0.length>16)A0.shift();}catch(e){}}
+function adaPunto(){try{if(G.am&&G.am.length)G.am[G.am.length-1].r=1;}catch(e){}}
+/* cuanto se corren sus zagueros contra un ataque desde hx; B: sus puestos (coordenadas de su equipo) y sus indices */
+function adaDef(hx,B){R.ds=null;try{if(!adaOn())return;var s=adaLado(hx),L0=(G.am||[]).filter(function(o){return o.s===s;}).slice(-6),sh=L0.length<3?null:memAjuste(B,L0,ADA_DEF,ADA_DIS),i;if(!sh)return;
+    R.ds={};for(i=0;i<B.length;i++)R.ds[B[i].i]=sh[i];lecHint('adaD','El rival ya leyó tu remate: cambia la dirección','The rival has read your spike: change direction');}catch(e){R.ds=null;if(window.console)console.error(e);}}
+/* cuanto se carga su central (x de la cancha): segun las ultimas 8 colocaciones a las puntas */
+function adaBloqueo(){R.sh=0;try{if(!adaOn())return;var S0=G.ac||[],m=S0.length,i,w,W=0,b=0;if(m<3)return;for(i=0;i<m;i++){w=Math.pow(0.8,m-1-i);W+=w;b+=w*S0[i];}
+    b/=W;var c=clamp((Math.abs(b)-0.3)/0.6,0,1)*clamp((m-2)/3,0,1);if(c>0)R.sh=sgn(b)*ADA_BLK*c*D.ai.mem;if(Math.abs(R.sh)>0.45)lecHint('adaB','Su central se carga a un lado: coloca al otro','Their middle is leaning one way: set the other side');}catch(e){R.sh=0;}}
 function aiFirstPlan(F,n){var s=-1,best=null,bm=-1e9,bmax=1,bd=0;
   if(!F.inb&&!inBounds(F.land,0.3)){R.next=null;return;}
   if(RECEP_ON&&F.kind==='serve'){recepPlan(F,n,LU(1).pass);return;}
@@ -1622,6 +1646,7 @@ function buildChoose(gr,setter){var opts=R.opts,td=G.tend,i,hasQ=false,map={};
   for(i=0;i<opts.length;i++){if(opts[i].kind==='T1')hasQ=true;map[opts[i].key]=i;}
   /* el central rival decide si salta con nuestro 1T (solo hay 1T con pase #). Aprende: si le colocas mucho al central, salta mas con el */
   var tot=td.L+td.U+td.R+td.D,commit=!NET.on&&hasQ&&Math.random()<D.ai.commit+((tot>=4&&td.U/tot>0.35)?0.3:0);
+  if(!NET.on)adaBloqueo();
   for(i=0;i<opts.length;i++){opts[i].bl=NET.on?{n:0,list:[]}:planBlock(opts[i],commit);opts[i].nb=opts[i].bl.n;}
   var o0=LU(0),seg=null;if((gr==='a'||gr==='b')&&setter===o0.S&&o0.sF)seg={k:'seg',pl:setter,nb:0};
   if(R.pass.sd&&(gr==='a'||gr==='b')){var q2=twoPoint(R.F);if(q2)seg={k:'at2',pl:setter,nb:1,tD:q2.t-TAKE-0.22};}
@@ -1634,7 +1659,8 @@ function confirmChoice(ix){var c=R.choose,o=null,j;if(!c||c.made)return;if(ix!=n
     for(j=0;j<c.opts.length;j++)if(c.opts[j].kind==='Z4')o=c.opts[j];if(!o)o=c.opts[0];if(o.tempo!=='q')o.tempo='e';o.auto=true;o.bl=NET.on?{n:0,list:[]}:planBlock(o,false);o.nb=o.bl.n;
     if(!BOT.sim)pop('',L('Sin decisión: bola alta a Z4','No call: high ball to Z4'),HUESO);}
   c.pick=o;hideBubbles();
-  if(o.k==='att'){G.tend[o.key]++;var hp={x:o.x,z:o.z};
+  if(o.k==='att'){G.tend[o.key]++;if(!NET.on&&!o.auto&&c.opts.length>1){(G.ac||(G.ac=[])).push(adaLado(o.x));if(G.ac.length>8)G.ac.shift();}var hp={x:o.x,z:o.z};
+    if(!NET.on){var oD=LU(1);adaDef(hp.x,[oD.L,oD.ohB,oD.z1].map(function(q){var u=mmDef(q,oD,-hp.x,defBase(q,oD));return {x:u[0],z:u[1],i:q.idx};}));}
     R.att={pl:o.pl,hp:hp,spot:{x:hp.x,z:hp.z+(o.back?0.95:0.8)},tTake:null,jumped:false,press:null,tip:false,set:false,posOk:true,done:false,hitTap:null,tHit:0,armed:false,
       aim:{x:o.x<-1?2.4:(o.x>1?-2.4:(Math.random()<0.5?-3:3)),z:-6.4},tempo:o.tempo,opt:o};
     R.aiBlk.list=o.bl.list;setCtrl(o.pl);o.pl.fn=tG+6;
@@ -1701,7 +1727,7 @@ function resolveHit(n,F){var pl=n.pl,team=n.team,Fh,L2,kind='spike';R.contacts++
       else pop('',L('Potencia ','Power ')+Math.round(pw*100)+'%'+(e==null?L(' · sin toque',' · no tap'):(e<0?L(' · antes',' · early'):L(' · tarde',' · late'))),HUESO);}
     else{sSet();pop('',L('Toque','Tip'),CFG.acc);}
     if(NET.on){Fh.ask=kind==='spike';R.aiBlk=null;setupFirst(Fh,1);return;}
-    evalBlock(Fh,1);R.aiBlk=null;if(!Fh.blk)setupFirst(Fh,1);return;}
+    evalBlock(Fh,1);R.aiBlk=null;if(!Fh.blk){setupFirst(Fh,1);adaGuarda(A.hp.x,Fh,R.next);}return;}
   /* rival. 0.8.0: la decision va en aiAim, con el mismo orden de azar de antes; con la lectura activa (Facil y Normal, nunca el robot)
      se toma antes en liveAI y aqui se usa esa misma */
   G.st.aiAtt++;var dc=n.pre||aiAim(ball.position.x),v=dc.v,tgt=dc.tgt;kind=dc.kind;
@@ -1779,6 +1805,7 @@ function ballDown(){var F=R.F,Ld=F.land,inb=inBounds(Ld,0.1),side=sideOf(Ld.z),l
   var vq=F.vl||F.v;var nf=mkFlight('dead',new V3(p.x,BALL_R,p.z),new V3(p.x+vq.x*0.22,BALL_R,p.z+vq.z*0.22),0.42);nf.b=1;R.F=nf;R.next=null;
   REP.arm=!BOT.sim&&!NET.on&&inb&&last.team===w&&(ty==='spike'||ty==='block'||ty==='serve'||ty==='tip');REP.who=last.pl||null;REP.tEnd=R.rota?R.rotaT+0.25:tG;
   estPunto(w,ty,inb,last);
+  if(w===0&&inb&&last.team===0&&(ty==='spike'||ty==='tip')&&!(R.atk&&R.atk.kind==='seg'))adaPunto();
   SB.pt={w:w,ace:inb&&last.team===w&&ty==='serve',blk:inb&&last.team===w&&(ty==='block'||ty==='soft'),kill:inb&&last.team===w&&(ty==='spike'||ty==='tip'),pl:last.pl||null,nom:snNom(last.pl),long:R.contacts>=9,ty:ty,out:!inb,net:inb&&R.note==='net'};
   tcErr(w,ty,inb,last);
   point(w,rs,why);}
@@ -2071,10 +2098,12 @@ function goalOf(p,t,m,o){var s=t===0?1:-1,b,n=R.next,i,e,g,w;
       if(R.pass&&R.pass.sd&&R.pass.team===t&&p===o.OPP){var ak=ATK[o.sF?'D':'Z2'];return {x:ak.sx*s,z:ak.sz*s};}
       g=optStart(t,p);if(g)return g;}return null;}
   b=defBase(p,o);
-  if(n&&n.type==='hit'&&n.team!==t){g=mmDef(p,o,n.p.x*s,b);w=LW(t,g[0],g[1]);
+  if(n&&n.type==='hit'&&n.team!==t){g=mmDef(p,o,n.p.x*s,b);if(t===1&&p===o.MB&&R.sh&&R.aiBlk)g=[b[0]-R.sh,b[1]];if(t===1&&R.ds&&R.ds[p.idx])g=[g[0]+R.ds[p.idx].x,g[1]+R.ds[p.idx].z];w=LW(t,g[0],g[1]);
     /* el rival lee tu mira cuando ya saltaste */
     if(t===1&&p===R.rdP&&D.ai.read>0&&R.att&&R.att.jumped&&!R.att.done&&!R.att.tip){var rx=R.att.aim.x-w.x,rz=R.att.aim.z-w.z,rl=hyp(rx,rz)||1,rm=Math.min(rl,D.ai.read*0.5);w.x+=rx/rl*rm;w.z+=rz/rl*rm;}
     return w;}
+  /* su central ya se cargo hacia la punta a la que mas colocas */
+  if(t===1&&p===o.MB&&R.sh&&R.pass&&R.pass.team===0&&!R.setDone)return LW(t,b[0]-R.sh,b[1]);
   return LW(t,b[0],b[1]);}
 function setGoals(){if(!R)return;var lus=[LU(0),LU(1)];
   /* solo el zaguero rival mas cercano a tu mira la lee; los otros cuidan su zona */

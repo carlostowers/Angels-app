@@ -151,7 +151,9 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB3_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.8.0',ASSET_V='2';
+var APP_VERSION='0.9.0',ASSET_V='2';
+/* 0.9.0 (Carlos, 23 dic.): el rival aprende de tu ataque en el partido: sus zagueros se corren hacia donde repites el remate. Ver
+   EL RIVAL APRENDE DE TU ATAQUE. ?adapta=0 lo quita; ?memoria=0 quita tambien la memoria del saque. */
 /* 0.8.0 (Carlos, 23 dic.): la defensa del rival tampoco tiene ya balones fantasma en remates, toques y bloqueos: si le cae encima lo toca y se
    le va, y si no llega se ve que no llego. La cuenta que decide es la de siempre. Ver DEFENSA DEL RIVAL. ?defensa=0 vuelve a la de antes. */
 /* 0.7.0 (Carlos, 23 dic.): recepcion del saque rival con una sola regla para decidir y moverse (sin aces fantasma: antes el receptor llegaba
@@ -1367,16 +1369,16 @@ var MEM_ON=true,MEM_DEC=0.72,MEM_MAX=1.6,MEM_RESTO=0.45;
 try{if(new URLSearchParams(location.search).get('memoria')==='0')MEM_ON=false;}catch(e){}
 function memGuarda(n){try{var L0=G.sm||(G.sm=[]);L0.push({x:-n.p.x,z:-n.p.z,r:(!n.ok||n.grade==='x')?1:0});if(L0.length>8)L0.shift();}catch(e){}}
 /* B: puestos de los receptores en coordenadas de su equipo; devuelve cuanto se corre cada uno, o null */
-function memAjuste(B){var L0=G&&G.sm,m=L0?L0.length:0,W=0,cx=0,cz=0,v=0,i,w,o,j=-1,bd=1e9,d,cf,mv,dx,dz,out=[];if(m<2||!(D.ai.mem>0))return null;
+function memAjuste(B,L0,mx,ds){var m=L0?L0.length:0,W=0,cx=0,cz=0,v=0,i,w,o,j=-1,bd=1e9,d,cf,mv,dx,dz,out=[];if(m<2||!(D.ai.mem>0))return null;
   for(i=0;i<m;i++){o=L0[i];w=Math.pow(MEM_DEC,m-1-i)*(o.r?1.5:1);W+=w;cx+=w*o.x;cz+=w*o.z;}cx/=W;cz/=W;
   for(i=0;i<m;i++){o=L0[i];w=Math.pow(MEM_DEC,m-1-i)*(o.r?1.5:1);v+=w*((o.x-cx)*(o.x-cx)+(o.z-cz)*(o.z-cz));}
-  cf=clamp((W-1)/2,0,1)*clamp(1.25-Math.sqrt(v/W)/2.4,0,1)*D.ai.mem;if(cf<0.08)return null;
+  cf=clamp((W-1)/2,0,1)*clamp(1.25-Math.sqrt(v/W)/(ds||2.4),0,1)*D.ai.mem;if(cf<0.08)return null;
   for(i=0;i<B.length;i++){d=hyp(B[i].x-cx,B[i].z-cz);if(d<bd){bd=d;j=i;}}
-  if(bd<0.6)return null;dx=(cx-B[j].x)/bd;dz=(cz-B[j].z)/bd;mv=Math.min(MEM_MAX,bd-0.6)*cf;
+  if(bd<0.6)return null;dx=(cx-B[j].x)/bd;dz=(cz-B[j].z)/bd;mv=Math.min(mx,bd-0.6)*cf;
   for(i=0;i<B.length;i++){w=i===j?mv:mv*MEM_RESTO;out.push({x:clamp(B[i].x+dx*w,-4.1,4.1)-B[i].x,z:clamp(B[i].z+dz*w,2.6,7.8)-B[i].z});}
   return out;}
 function memForma(){R.rs=null;if(!MEM_ON||!RECEP_ON||NET.on||TUT.on||G.serving!==0)return;try{var B=[],sh,b,i;for(i=1;i<3;i++){b=BASE.recv[i];B.push({x:b[0],z:b[1]});}
-    sh=memAjuste(B);if(sh)R.rs={1:sh[0],2:sh[1]};}catch(e){if(window.console)console.error(e);}}
+    sh=memAjuste(B,G.sm,MEM_MAX);if(sh)R.rs={1:sh[0],2:sh[1]};}catch(e){if(window.console)console.error(e);}}
 /* ======================= DEFENSA DEL RIVAL (0.8.0; ?defensa=0 vuelve a la de antes) =======================
    Remates, toques, balones del bloqueo y libres. Si el rival la saca o no lo decide la cuenta de siempre (aiFirstPlan): el balance no cambia.
    Lo que cambia es el cuerpo: antes, cuando la cuenta decia que no, el defensor igual se deslizaba hasta el balon y no lo tocaba.
@@ -1391,6 +1393,22 @@ function defMov(F,n,d){try{var A=D.ai,p=n.pl,T=n.t-F.t,lk=Math.max(0,p.lock-tG),
     n.rec=true;n.esp=F.t+rt;
     if(n.ok){n.g=Math.max(0,d-corre);p.task={x:n.p.x,z:n.p.z-0.1,t0:tG+rt};p.maxV=clamp((d-0.3)/Math.max(0.1,T-rt-0.05),A.spd,8.5);return;}
     falta=Math.max(DEF_TOCA,d-corre);k=(d-falta)/d;n.g=falta+0.4;p.task={x:p.x+(n.p.x-p.x)*k,z:p.z+(n.p.z-p.z)*k,t0:tG+rt};p.maxV=A.spd;}catch(e){if(window.console)console.error(e);}}
+/* ======================= EL RIVAL APRENDE DE TU ATAQUE (0.9.0; ?adapta=0 lo quita) =======================
+   Solo usa lo que ya hiciste en este partido, nunca tu mira ni tu control de ahora.
+     Defensa: guarda por donde pasaron tus ultimos remates y toques segun el lado desde el que atacas. Si repites, sus zagueros se corren hacia
+     alli mientras el balon colocado va en el aire, con la misma cuenta de la memoria del saque (memAjuste): recientes y puntos pesan mas,
+     y si repartes la confianza baja.
+   No mueve a nadie mas rapido que antes: lo que gana en un lado lo deja en el otro. ai.mem es cuanto se ajusta cada nivel. */
+var ADA_ON=true,ADA_DEF=0.5,ADA_DIS=1.8,ADA_LEE=1;
+try{if(new URLSearchParams(location.search).get('adapta')==='0')ADA_ON=false;}catch(e){}
+function adaOn(){return ADA_ON&&MEM_ON&&!NET.on&&!TUT.on&&!!G;}
+function adaLado(x){return Math.abs(x)<1.6?0:sgn(x);}
+/* un remate o toque nuestro que paso el bloqueo y va dentro (hx: x del atacante; n: el punto donde se defiende, no donde cae) */
+function adaGuarda(hx,F,n){try{if(!adaOn()||!n||n.team!==1||n.type!=='first'||!inBounds(F.land,0.12))return;var A0=G.am||(G.am=[]);A0.push({s:adaLado(hx),x:-n.p.x,z:-n.p.z,r:0});if(A0.length>16)A0.shift();}catch(e){}}
+function adaPunto(){try{if(G.am&&G.am.length)G.am[G.am.length-1].r=1;}catch(e){}}
+/* cuanto se corren sus zagueros contra un ataque desde hx; B: sus puestos (coordenadas de su equipo) y sus indices */
+function adaDef(hx,B){R.ds=null;try{if(!adaOn())return;var s=adaLado(hx),L0=(G.am||[]).filter(function(o){return o.s===s;}).slice(-6),sh=L0.length<3?null:memAjuste(B,L0,ADA_DEF,ADA_DIS),i;if(!sh)return;
+    R.ds={};for(i=0;i<B.length;i++)R.ds[B[i].i]=sh[i];lecHint('adaD','El rival ya leyó tu remate: cambia la dirección','The rival has read your spike: change direction');}catch(e){R.ds=null;if(window.console)console.error(e);}}
 function aiFirstPlan(F,n){var s=-1,best=null,bm=-1e9,bmax=1,bd=0;
   if(!F.inb&&!inBounds(F.land,0.3)){R.next=null;return;}
   if(RECEP_ON&&F.kind==='serve'){recepPlan(F,n,TEAM[1].pl);return;}
@@ -1449,6 +1467,7 @@ function buildChoose(gr,setter,a,lane){var tk=gr==='a'?'q':(gr==='b'?'h':(gr==='
   var le=lane[a[0].idx]<0?a[0]:a[1],ri=le===a[0]?a[1]:a[0],opts,seg=null;
   var b=TEAM[1].pl[0],shade=[-2.1,0,2.1][(Math.random()*3)|0],td=G.tend;
   /* el rival aprende: si casi siempre colocas al mismo lado, carga el bloqueo ahi */
+  if(adaOn()){td=[0,0];(G.ac||[]).forEach(function(q){td[q]++;});} /* 0.9.0: cuentan las ultimas 8, no todo el partido */
   if(td[0]+td[1]>=3&&Math.abs(td[0]-td[1])>=2&&Math.random()<D.ai.smart*0.7)shade=td[0]>td[1]?-2.1:2.1;
   R.aiBlk={pl:b,shadeX:shade,up:false,tg:1,dec:false,tGo:0};b.fn=tG+6;
   function att(p){var lx=lane[p.idx],need=Math.abs(lx-shade),can=need<=Math.max(0,TEMPO[tk].t-D.ai.react)*D.ai.blkV+0.55;return {k:'att',pl:p,tempo:tk,lx:lx,blk:can};}
@@ -1460,8 +1479,8 @@ function buildChoose(gr,setter,a,lane){var tk=gr==='a'?'q':(gr==='b'?'h':(gr==='
   R.choose={opts:opts,seg:seg,useSeg:false,sel:auto,auto:auto,made:false,deadline:R.next.t-0.16,grade:gr,pick:null};
   if(opts.length===1)confirmChoice();}
 function confirmChoice(){var c=R.choose;if(!c||c.made)return;c.made=true;c.pick=(c.useSeg&&c.seg)?c.seg:c.opts[clamp(c.sel,0,c.opts.length-1)];
-  var o=c.pick;if(o.k==='att'&&c.opts.length>1)G.tend[o.lx<0?0:1]++;
-  if(o.k==='att'){var hp={x:o.lx,z:0.95};R.att={pl:o.pl,hp:hp,spot:{x:hp.x,z:hp.z+0.8},tTake:null,jumped:false,press:null,tip:false,set:false,posOk:true,done:false,hitTap:null,tHit:0,armed:false,
+  var o=c.pick;if(o.k==='att'&&c.opts.length>1){G.tend[o.lx<0?0:1]++;(G.ac||(G.ac=[])).push(o.lx<0?0:1);if(G.ac.length>8)G.ac.shift();}
+  if(o.k==='att'){var hp={x:o.lx,z:0.95};if(!NET.on)adaDef(hp.x,[1,2].map(function(i){return {x:BASE.def[i][0],z:BASE.def[i][1],i:i};}));R.att={pl:o.pl,hp:hp,spot:{x:hp.x,z:hp.z+0.8},tTake:null,jumped:false,press:null,tip:false,set:false,posOk:true,done:false,hitTap:null,tHit:0,armed:false,
       aim:{x:o.lx<0?2.4:-2.4,z:-6.4},tempo:o.tempo};setCtrl(o.pl);o.pl.fn=tG+6;}}
 
 function resolveSet(n,F){var team=n.team,s=team===0?1:-1,setter=n.pl,em=n.type==='emg';R.contacts++;
@@ -1508,7 +1527,7 @@ function resolveHit(n,F){var pl=n.pl,team=n.team,Fh,L2,kind='spike';R.contacts++
       else pop('',L('Potencia ','Power ')+Math.round(pw*100)+'%'+(e==null?L(' · sin toque',' · no tap'):(e<0?L(' · antes',' · early'):L(' · tarde',' · late'))),HUESO);}
     else{sSet();pop('',L('Toque','Tip'),CFG.acc);}
     if(NET.on){Fh.ask=kind==='spike';R.aiBlk=null;setupFirst(Fh,1);return;}
-    evalBlock(Fh,1);R.aiBlk=null;if(!Fh.blk)setupFirst(Fh,1);return;}
+    evalBlock(Fh,1);R.aiBlk=null;if(!Fh.blk){setupFirst(Fh,1);adaGuarda(A.hp.x,Fh,R.next);}return;}
   /* rival: la decision va en aiAim, con el mismo orden de azar de antes; con la lectura activa (Facil y Normal, nunca el robot) se
      toma antes en liveAI y aqui se usa esa misma (del 6x6 0.8.0; en el 3x3 desde la 0.6.0) */
   G.st.aiAtt++;var dc=n.pre||aiAim(ball.position.x,false),v=dc.v,tgt=dc.tgt;kind=dc.kind;
@@ -1563,6 +1582,7 @@ function ballDown(){var F=R.F,Ld=F.land,inb=inBounds(Ld,0.1),side=sideOf(Ld.z),l
   var p=fPos(F,F.tF,new V3());burst(p,['#ffffff'],8);sFloor(golpePiso(p,F,inb));impact(p.x,p.z,inb?(w===0?CFG.acc:'#ff8a7a'):'#ffffff',inb?3.4:2,0.7);
   if(R.rota&&last.type==='shank'){last=R.rota;R.note='';inb=true;w=0;} /* 0.8.0: se le fue al defensor: cuenta como cayo en su cancha */
   var ty=last.type;
+  if(w===0&&inb&&last.team===0&&(ty==='spike'||ty==='tip')&&!(R.atk&&R.atk.kind==='seg'))adaPunto();
   if(inb&&last.team===w){if(ty==='serve'){rs=L('Ace','Ace');if(w===0){G.st.ace++;callout('Ace',VOL);addSp(14);}}else if(ty==='spike'){rs=L('Remate ganador','Kill');if(w===0){G.st.kill++;addSp(14);}else G.st.aiKill++;}
     else if(ty==='tip'){rs=L('Toque ganador','Tip kill');if(w===0)G.st.kill++;else G.st.aiKill++;}else if(ty==='block'||ty==='soft'){rs=L('Punto de bloqueo','Block point');if(w===0)G.st.blk++;else G.st.blocked++;}
     else rs=L('Balón al piso','Ball down');}
@@ -1611,12 +1631,12 @@ function setGoals(){for(var i=0;i<ALL.length;i++){var p=ALL[i],t=p.team,m=R?R.mo
   if(p.task){if(p.task.t0!=null&&tG<p.task.t0){p.gx=p.x;p.gz=p.z;continue;}p.gx=p.task.x;p.gz=p.task.z;continue;}
   var calm=G.phase==='pre'||G.phase==='dead'||G.phase==='menu';p.maxV=calm?6.5:(t===0?MATE_V:D.ai.spd);
   if(R&&R.aiBlk&&R.aiBlk.pl===p){var ab=R.aiBlk,gx=ab.shadeX;if(R.att&&R.att.set&&ab.tGo&&tG>=ab.tGo){gx=clamp(R.att.hp.x,-4,4);p.maxV=D.ai.blkV;}p.gx=gx;p.gz=-0.65;continue;}
-  if(t===1&&p.idx!==0&&m==='def'&&D.ai.read>0&&R.att&&R.att.jumped&&!R.att.done&&!R.att.tip){w=LW(1,BASE.def[p.idx][0],BASE.def[p.idx][1]);var rx=R.att.aim.x-w.x,rz=R.att.aim.z-w.z,rl=hyp(rx,rz)||1,rm=Math.min(rl,D.ai.read);p.gx=w.x+rx/rl*rm;p.gz=w.z+rz/rl*rm;continue;}
+  if(t===1&&p.idx!==0&&m==='def'&&D.ai.read>0&&R.att&&R.att.jumped&&!R.att.done&&!R.att.tip){var dq=R.ds&&R.ds[p.idx];w=LW(1,BASE.def[p.idx][0]+(dq?dq.x:0),BASE.def[p.idx][1]+(dq?dq.z:0));var rx=R.att.aim.x-w.x,rz=R.att.aim.z-w.z,rl=hyp(rx,rz)||1,rm=Math.min(rl,Math.max(0,D.ai.read-(dq?ADA_LEE*hyp(dq.x,dq.z):0)));p.gx=w.x+rx/rl*rm;p.gz=w.z+rz/rl*rm;continue;}
   if(t===0&&p.idx!==0&&m==='def'&&R.next&&R.next.team===1&&R.next.type==='hit'&&R.blkU){var ch2=blockChan(R.next.p.x);if(ch2){var hx2=R.next.p.x,tw2=-sgn(hx2||1),bb=BASE.def[p.idx];p.gx=clamp(bb[0]+(ch2==='line'?tw2*0.9:-tw2*1.0),-4,4);p.gz=bb[1]+((ch2==='cross'&&sgn(bb[0])===sgn(hx2))?0.9:0);continue;}}
   if(m==='serve'){if(R.srv&&R.srv.pl===p&&(G.phase==='pre'||G.phase==='windup')){w=LW(t,1.6,9.8);p.gx=w.x;p.gz=w.z;continue;}b=BASE.def[p.idx];}
   else if(m==='recv'){b=BASE.recv[p.idx];if(t===1&&R.rs&&R.rs[p.idx])b=[b[0]+R.rs[p.idx].x,b[1]+R.rs[p.idx].z];}
   else if(m==='att'){if(R.pass&&R.pass.setter===p)b=BASE.att[0];else if(R.lane&&R.lane[p.idx]!=null){b=[R.lane[p.idx]<0?-3.3:3.2,3.0];}else b=BASE.att[p.idx];}
-  else b=BASE.def[p.idx];
+  else{b=BASE.def[p.idx];if(t===1&&R&&R.ds&&R.ds[p.idx]&&R.att&&!R.att.done)b=[b[0]+R.ds[p.idx].x,b[1]+R.ds[p.idx].z];}
   w=LW(t,b[0],b[1]);p.gx=w.x;p.gz=w.z;}}
 var YAW_MAX=7.85; /* del 6x6 0.5.0: el cuerpo gira a 450 grados por segundo como maximo */
 function stepPlayer(p,dt){var dvx=0,dvz=0,snap=false;
