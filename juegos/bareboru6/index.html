@@ -186,7 +186,8 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB6_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.22.0',ASSET_V='2';
+var APP_VERSION='0.23.0',ASSET_V='2';
+/* 0.23.0 (Carlos, 26 dic.): la escalera de Facil, Normal y Dificil sube mas pareja. Ver ESCALERA DE NIVELES. ?niveles=0 la quita. */
 /* 0.22.0 (Carlos, 26 dic.): el bloqueo sale segun donde pega en las manos (muro, rebote, toque o block-out).
    Ver MANOS DEL BLOQUEO. ?bloqueo=0 lo quita. */
 /* 0.21.0 (Carlos, 23 dic.): el rival aprende de tu ataque en el partido: sus zagueros se corren hacia donde repites el remate y su central se carga
@@ -1436,7 +1437,16 @@ function setupTeams(){RV=RIVALS[0];var rid=curRival();for(var i=0;i<RIVALS.lengt
 function setLiberos(){try{for(var t=0;t<2;t++){if(!TEAM[t].pl[5])continue;var o=lineup(t),P=TEAM[t].pl;for(var i=0;i<6;i++){var p=P[i],lb=(p===o.L)&&!(G&&G.sc&&zoneOf(p)===1&&G.serving===t);
   if(p.lib!==lb||!p.kitSet){p.lib=lb;p.kitSet=true;p.setKit(lb?KITL[t]:KITN[t]);}}}}catch(e){if(window.console)console.error(e);}}
 var MLV='easy';
-function newMatch(tut){MLV=tut?'easy':(DIFFS[curDiff()]?curDiff():'easy');marcPrev[0]=-1;marcPrev[1]=-1;var B=DIFFS[tut?'easy':curDiff()]||DIFFS.easy,k;D={};for(k in B)D[k]=B[k];D.ai={};for(k in B.ai)D.ai[k]=B.ai[k];ASSIST=tut?true:!!PREF.assist;
+/* ======================= ESCALERA DE NIVELES (0.23.0; ?niveles=0 la quita) =======================
+   Se ajusto con las partidas reales anonimas de los jugadores (nov. y dic. 2026) y tres perfiles de robot que las imitan: principiante, tipico y
+   bueno (pruebas/recepcion/niveles.py). DIFFS sigue siendo la base; aqui el rival de cada nivel se mueve por esa misma linea:
+   0 = el de Facil, 1 = el de Normal, 2 = el de Dificil. Lo que ayuda al jugador (tiempos, alcance, camara lenta) no cambia. El tutorial y las
+   partidas en linea no usan esto. */
+var NIV_ON=true,NIV_K={easy:0.55,normal:1,hard:1.55};
+try{if(new URLSearchParams(location.search).get('niveles')==='0')NIV_ON=false;}catch(e){}
+function nivAplica(n){try{if(!NIV_ON||NIV_K[n]==null)return;var k=NIV_K[n],a=k<=1?DIFFS.easy.ai:DIFFS.normal.ai,b=k<=1?DIFFS.normal.ai:DIFFS.hard.ai,q=k<=1?k:k-1,z;
+    for(z in a)D.ai[z]=a[z]+(b[z]-a[z])*q;}catch(e){if(window.console)console.error(e);}}
+function newMatch(tut){MLV=tut?'easy':(DIFFS[curDiff()]?curDiff():'easy');marcPrev[0]=-1;marcPrev[1]=-1;var B=DIFFS[tut?'easy':curDiff()]||DIFFS.easy,k;D={};for(k in B)D[k]=B[k];D.ai={};for(k in B.ai)D.ai[k]=B.ai[k];if(!tut)nivAplica(MLV);ASSIST=tut?true:!!PREF.assist;
   TUT.on=!!tut;TUT.hold=null;TUT.n={srv1:0,rec:0,att:0,aim:0,blk:0,cho:0};
   setupTeams();var m=RV.mod||{};D.ai.spd+=m.spd||0;D.ai.react+=m.react||0;D.ai.v0+=m.v||0;D.ai.v1+=m.v||0;D.ai.err+=m.err||0;D.ai.blkP=Math.min(0.97,D.ai.blkP+(m.blkP||0));D.ai.blkV+=m.blkV||0;D.ai.tip=m.tip||0;
   if(STY==='lib'){D.digR+=0.35;D.magR+=0.3;}
