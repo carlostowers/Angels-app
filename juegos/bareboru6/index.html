@@ -186,7 +186,11 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB6_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.24.0',ASSET_V='2';
+var APP_VERSION='0.25.0',ASSET_V='2';
+/* 0.25.0 (Carlos, 30 dic.): movimientos. Uno: los 18 gestos con balon a 60 cuadros por segundo, como vienen en la captura original (antes a 30);
+   Dos: vuelven los pies plantados, el brazo que llega al balon, la respiracion y la cabeza que sigue el balon, apagados desde la 0.11.0 por un
+   nombre repetido (_qr). Tres: los cambios de movimiento conservan el impulso del cuerpo. Ver MOVIMIENTOS SUAVES. ?mov=0 vuelve a la 0.24.0. */
+var MOV_ON=true;try{if(new URLSearchParams(location.search).get('mov')==='0')MOV_ON=false;}catch(e){}
 /* 0.24.0 (Carlos, 29 dic.): camara baja en tu saque y tu remate (se cambia en Pausa) y medidor de tiempo al lado del jugador.
    Ver CAMARA BAJA Y MEDIDOR. ?baja=0 lo quita. */
 /* 0.23.0 (Carlos, 26 dic.): la escalera de Facil, Normal y Dificil sube mas pareja. Ver ESCALERA DE NIVELES. ?niveles=0 la quita. */
@@ -1210,7 +1214,7 @@ function quatYaw(q){_va.copy(FWDV).applyQuaternion(q);return Math.atan2(_va.x,_v
 /* como voleii-action-clips: el clip viene en el esqueleto del jugador 3; se guarda como delta respecto a su reposo */
 function prepClip(name,gltf,marks){var an=gltf.animations[0],rest={},restPos={};
   gltf.scene.traverse(function(o){if(o.name){rest[o.name]=o.quaternion.clone();restPos[o.name]=o.position.clone();}});
-  var c={name:name,tr:{},marks:marks||{},t0:1e9,t1:0};
+  var c={name:name,tr:{},marks:marks||{},t0:1e9,t1:0,c60:!!gltf.c60};
   an.tracks.forEach(function(tr){var p=tr.name.split('.'),bone=p[0],kind=p[1];
     if(kind==='position'&&bone==='Hips'){c.hip={t:tr.times,v:tr.values};return;}
     if(kind!=='quaternion')return;var n=tr.times.length,d=new Float32Array(n*4);_qc.copy(rest[bone]||new Q4()).invert();
@@ -1232,6 +1236,11 @@ function qMix4(o,ax,ay,az,aw,bx,by,bz,bw){var t=_f[0],c=ax*bx+ay*by+az*bz+aw*bw,
 function sampleQ(tr,t,out){var s=seg(t,tr.t),q=tr.q,a=s[0]*4,b=s[1]*4;_f[0]=s[2];return qMix4(out,q[a],q[a+1],q[a+2],q[a+3],q[b],q[b+1],q[b+2],q[b+3]);}
 function sampleHipY(c,t){if(!c.hip)return c.restHipY;var s=seg(t,c.hip.t),v=c.hip.v;return lerp(v[s[0]*3+1],v[s[1]*3+1],s[2]);}
 function pq(o,k){var q=o.q[k];if(!q){q=o.q[k]=new Q4();o.k.push(k);}return q;}
+/* 0.25.0: la mano que lee el juego (de ahi sale el vuelo siguiente) se saca con la captura a 30 cuadros, como antes; lo de 60 solo se dibuja */
+var LEE30=null,poseLee=null;
+
+function clipPose30(c,u,out){var t=clamp(u,0,1)*c.dur*30,k=Math.floor(t+1e-6),f=t-k,d=c.dur*30;clipPose(c,k/d,out);if(f>1e-6){if(!LEE30)LEE30=newPose();clipPose(c,(k+1)/d,LEE30);blendPose(out,LEE30,f,out);}return out;}
+function leeMano(p){if(!R||!G)return null;if(G.phase==='windup')return R.srv&&R.srv.pl===p?'R':null;var n=R.next,F=R.F;return G.phase==='live'&&n&&F&&n.pl===p&&n.t-F.t<0.1&&n.t-F.t>=0?ctTipo(n):null;}
 function clipPose(c,u,out){var t=c.t0+clamp(u,0,1)*c.dur,bk=c.bk,bt=c.bt;for(var i=0;i<bk.length;i++)sampleQ(bt[i],t,pq(out,bk[i]));
   if(out.q.Hips){_qa.setFromAxisAngle(UPV,-c.yawRef);out.q.Hips.premultiply(_qa);}
   out.hy=sampleHipY(c,t)/c.restHipY;return out;}
@@ -1261,8 +1270,9 @@ Avatar.prototype.handR=function(out){this.root.updateMatrixWorld(true);return th
 Avatar.prototype.handsTop=function(out){this.root.updateMatrixWorld(true);this.bones.LeftHand.getWorldPosition(_va);this.bones.RightHand.getWorldPosition(out);return out.add(_va).multiplyScalar(0.5);};
 /* voleo de espalda: gesto derivado del voleo de frente (no es captura). Al soltar el balon el tronco se arquea y los brazos siguen hacia atras. */
 var _ax=new V3(),_qw=new Q4(),_qr=new Q4(),_qi=new Q4(),ARCH=[['Spine',0.11],['Spine01',0.12],['Spine02',0.12],['neck',0.16],['LeftArm',0.42],['RightArm',0.42]];
+var ARCO_ON=false;try{if(new URLSearchParams(location.search).get('arco')==='1')ARCO_ON=true;}catch(e){}
 function archBack(p){try{var tb=tG-p.act.tC,a=clamp((tb+0.22)/0.22,0,1)*clamp(1-(tb-0.2)/0.3,0,1);if(a<=0.01)return;a=a*a*(3-2*a);
-  _ax.set(-Math.cos(p.yaw),0,Math.sin(p.yaw));p.root.position.set(p.x,p.air,p.z);p.root.rotation.y=p.yaw;
+  _ax.set(-Math.cos(p.yaw),0,Math.sin(p.yaw));p.root.position.set(p.x,p.air,p.z);p.root.rotation.y=p.yaw;if(!ARCO_ON)return; /* Carlos, 17 nov.: el arco se queda sin dibujar; ?arco=1 lo ensena */
   for(var i=0;i<ARCH.length;i++){var b=p.bones[ARCH[i][0]];if(!b||!b.parent)continue;b.parent.updateWorldMatrix(true,false);b.parent.getWorldQuaternion(_qw);_qi.copy(_qw).invert();_qr.setFromAxisAngle(_ax,ARCH[i][1]*a);
     b.quaternion.premultiply(_qw).premultiply(_qr).premultiply(_qi);}}catch(e){}}
 
@@ -1365,7 +1375,7 @@ function tGrade(e){if(e==null)return 2;var a=Math.abs(e);return a<=D.winP?0:(a<=
    arrastre entre unos 14 y 20 m/s segun la orientacion de los paneles, Cd de 0.16 a 0.20 despues. Nada aqui usa Math.random:
    el flotante sale de un picadillo de la posicion. */
 var REAL_ON=false,REAL_TOP=true,AERO_OFF=false,AERO_DT=1/240,AERO_DS=1/120,REAL_VIS=false,_ac={x:0,y:0,z:0},_aq={x:0,y:0,z:0},_av={x:0,y:0,z:0};
-try{var _qr=new URLSearchParams(location.search);if(_qr.get('real')==='1')REAL_ON=true;if(_qr.get('topspin')==='0')REAL_TOP=false;}catch(e){}
+try{var _qrl=new URLSearchParams(location.search);if(_qrl.get('real')==='1')REAL_ON=true;if(_qrl.get('topspin')==='0')REAL_TOP=false;}catch(e){}
 function realActivo(){return (REAL_ON||!!PREF.real)&&!(NET&&NET.on)&&!(TUT&&TUT.on);}
 function aeroAcc(vx,vy,vz,spin,t,fl,o){var sp=Math.sqrt(vx*vx+vy*vy+vz*vz),cd=sp<13?0.45:(sp>19?0.18:0.45-(sp-13)/6*0.27),kd=0.0769*cd;
   o.x=-kd*sp*vx;o.y=-9.81-kd*sp*vy;o.z=-kd*sp*vz;
@@ -2213,6 +2223,47 @@ function corrPose(p,spd,out){try{var M=MV,w=clamp((spd-M.vT)/(M.vQ-M.vT),0,1),le
     return true;}catch(e){return false;}}
 function mvPick(list,v,ax){var s=list[0];return ((ax?s.dz:s.dx)>=0)===(v>=0)?s:list[1];}
 function mvPh(d,len){return ((d/len)%1+1)%1;}
+/* ======================= MOVIMIENTOS SUAVES (0.25.0; ?mov=0 lo quita) =======================
+   Antes, al arrancar a correr, frenar, agacharse o empezar un gesto, la pose cambiaba en 1 a 3 cuadros: brazos y piernas daban un tiron.
+   Ahora cada hueso conserva el impulso que traia. En cada paso se compara el giro que pide la pose nueva con el que el hueso venia haciendo; lo
+   que pasa de SV_L (grados por cuadro de cambio) no se dibuja de golpe: queda como diferencia y se va con un resorte sin rebote (SV_W).
+   Dentro de un gesto ya entrado, o de la carrera de ataque, manda la captura tal cual. Cerca del contacto la diferencia vale cero: la mano que
+   lee el juego es la de siempre. Solo se dibuja: no cambia posiciones ni tiempos y no usa Math.random. */
+var SV_ON=true,SV_L=4*Math.PI/180,SV_W=16,SV_HL=0.0035,_sq=new Float64Array(4),_sr=new Float64Array(3);
+try{if(new URLSearchParams(location.search).get('suave')==='0')SV_ON=false;}catch(e){}
+/* vector de giro de a*inv(b) por el camino corto, en _sr */
+function svLog(ax,ay,az,aw,bx,by,bz,bw){var x=-aw*bx+ax*bw-ay*bz+az*by,y=-aw*by+ax*bz+ay*bw-az*bx,z=-aw*bz-ax*by+ay*bx+az*bw,w=aw*bw+ax*bx+ay*by+az*bz;
+  if(w<0){x=-x;y=-y;z=-z;w=-w;}var s=Math.sqrt(x*x+y*y+z*z),k=s>1e-7?2*Math.atan2(s,w)/s:2;_sr[0]=x*k;_sr[1]=y*k;_sr[2]=z*k;}
+function svExp(x,y,z){var a=Math.sqrt(x*x+y*y+z*z),k=a>1e-7?Math.sin(a/2)/a:0.5;_sq[0]=x*k;_sq[1]=y*k;_sq[2]=z*k;_sq[3]=Math.cos(a/2);}
+/* cuanto se dibuja de la diferencia: 0 en la ultima decima antes de que el juego lea la mano de este jugador */
+function svPeso(p,A){var r=9,n,F;if(!A||!R)return 1;if(G.phase==='windup'&&R.srv&&R.srv.pl===p)r=R.srv.tToss-tG;
+  else if(G.phase==='live'){n=R.next;F=R.F;if(n&&F&&n.pl===p&&Math.abs(F.t0+n.t-A.tC)<0.06)r=n.t-F.t-0.1;}
+  r=clamp(r/0.12,0,1);return r*r*(3-2*r);}
+function suave(p,A,wA){if(!MOV_ON||!SV_ON||!G||G.phase==='menu')return;try{
+  var ps=p.pose,ks=ps.k,n=ks.length,S=p.sv,dt=S?tG-S.t:0,i,j,a,q,fijo,s,L,dx,dy,dz,dl,e,ex,ey,ez,x,y,z,c,k,pk;
+  if(!S||S.n!==n||dt<0||dt>0.12){S=p.sv={n:n,t:tG,P:new Float64Array(n*4),W:new Float64Array(n*3),X:new Float64Array(n*3),V:new Float64Array(n*3),D:new Float64Array(n*4),h:ps.hy,hw:0,hx:0,hv:0,A:null,f:false,m:2};
+    for(i=0;i<n;i++){q=ps.q[ks[i]];a=i*4;S.P[a]=q._x;S.P[a+1]=q._y;S.P[a+2]=q._z;S.P[a+3]=q._w;}return;}
+  if(dt<1e-6){/* tiempo detenido: se repite lo dibujado */for(i=0;i<n;i++){a=i*4;if(S.X[i*3]||S.X[i*3+1]||S.X[i*3+2]){q=ps.q[ks[i]];svPone(q,S.X[i*3]*S.k,S.X[i*3+1]*S.k,S.X[i*3+2]*S.k);}}ps.hy+=S.hx*(S.k||0);return;}
+  S.t=tG;s=dt*60;L=SV_L*s*s;var lleno=!!(A&&wA>=0.999)||!!(p.ap&&!p.ap.out&&!p.ap.jump&&tG-p.ap.t0>0.17);fijo=lleno&&S.f&&S.A===(A||p.ap);S.f=lleno;S.A=A||p.ap;pk=S.k=svPeso(p,A);
+  c=Math.exp(-SV_W*dt);
+  for(i=0;i<n;i++){q=ps.q[ks[i]];a=i*4;j=i*3;svLog(q._x,q._y,q._z,q._w,S.P[a],S.P[a+1],S.P[a+2],S.P[a+3]);S.P[a]=q._x;S.P[a+1]=q._y;S.P[a+2]=q._z;S.P[a+3]=q._w;
+    x=S.X[j];y=S.X[j+1];z=S.X[j+2];
+    if(S.m>0||fijo){S.W[j]=_sr[0]/s;S.W[j+1]=_sr[1]/s;S.W[j+2]=_sr[2]/s;}
+    else{dx=_sr[0]-S.W[j]*s;dy=_sr[1]-S.W[j+1]*s;dz=_sr[2]-S.W[j+2]*s;dl=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      if(dl>L){e=1-L/dl;ex=dx*e;ey=dy*e;ez=dz*e;S.W[j]=(_sr[0]-ex)/s;S.W[j+1]=(_sr[1]-ey)/s;S.W[j+2]=(_sr[2]-ez)/s;
+        /* X = log(exp(X) * exp(-e)) */
+        svExp(x,y,z);var ax=_sq[0],ay=_sq[1],az=_sq[2],aw=_sq[3];svExp(ex,ey,ez);svLog(ax,ay,az,aw,_sq[0],_sq[1],_sq[2],_sq[3]);x=_sr[0];y=_sr[1];z=_sr[2];}
+      else{S.W[j]=_sr[0]/s;S.W[j+1]=_sr[1]/s;S.W[j+2]=_sr[2]/s;}}
+    /* resorte sin rebote hacia cero */
+    var vx=S.V[j]+SV_W*x,vy=S.V[j+1]+SV_W*y,vz=S.V[j+2]+SV_W*z;S.V[j]=(S.V[j]-SV_W*vx*dt)*c;S.V[j+1]=(S.V[j+1]-SV_W*vy*dt)*c;S.V[j+2]=(S.V[j+2]-SV_W*vz*dt)*c;
+    x=(x+vx*dt)*c;y=(y+vy*dt)*c;z=(z+vz*dt)*c;if(pk<=0){x=y=z=0;S.V[j]=S.V[j+1]=S.V[j+2]=0;}
+    S.X[j]=x;S.X[j+1]=y;S.X[j+2]=z;if(x||y||z)svPone(q,x*pk,y*pk,z*pk);}
+  /* altura de la cadera */
+  k=ps.hy-S.h;S.h=ps.hy;if(S.m>0||fijo)S.hw=k/s;else{dx=k-S.hw*s;L=SV_HL*s*s;if(Math.abs(dx)>L){e=dx-(dx>0?L:-L);S.hx-=e;S.hw=(k-e)/s;}else S.hw=k/s;}
+  vx=S.hv+SV_W*S.hx;S.hv=(S.hv-SV_W*vx*dt)*c;S.hx=(S.hx+vx*dt)*c;if(pk<=0){S.hx=0;S.hv=0;}ps.hy+=S.hx*pk;if(S.m>0)S.m--;
+  }catch(e2){p.sv=null;if(window.console)console.error(e2);}}
+/* q = exp(x,y,z) * q */
+function svPone(q,x,y,z){svExp(x,y,z);var a=_sq[0],b=_sq[1],c=_sq[2],d=_sq[3],qx=q._x,qy=q._y,qz=q._z,qw=q._w;q._x=d*qx+a*qw+b*qz-c*qy;q._y=d*qy-a*qz+b*qw+c*qx;q._z=d*qz+a*qy-b*qx+c*qw;q._w=d*qw-a*qx-b*qy-c*qz;}
 function animate(p){var spd=hyp(p.vx,p.vz);
   /* 0.5.0: las dos esperas son un cuadro fijo; se calculan una vez y se copian */
   if(!poseEsp){poseEsp=clipPose(CLIPS.espera,0.55,newPose());poseEspD=clipPose(CLIPS.espera_defensa,0.25,newPose());poseEspD.hy=Math.min(poseEspD.hy,1);}
@@ -2234,9 +2285,12 @@ function animate(p){var spd=hyp(p.vx,p.vz);
   apStep(p);
   p.air=0;p.airN=0;
   if(p.act){var A=p.act,c=A.clip,tl=tG-A.tC,u=A.jf?jfU(A,tl):A.mark+tl*A.rate/c.dur,w=clamp((tl+A.lead)/A.fin,0,1)*clamp(1-(tl-A.tail)/A.fout,0,1);w=w*w*(3-2*w);
-    if(w>0){clipPose(c,u,poseTmp);blendPose(p.pose,poseTmp,w,p.pose);
+    if(w>0){var lt=MOV_ON&&c.c60?leeMano(p):null;p.h3=null;if(lt){if(!poseLee)poseLee=newPose();copyPose(p.pose,poseLee);clipPose30(c,u,poseTmp);blendPose(poseLee,poseTmp,w,poseLee);p.h3=lt;}
+      clipPose(c,u,poseTmp);blendPose(p.pose,poseTmp,w,p.pose);
       if(A.boost&&c.marks.takeoff!=null){if(A.bc==null)A.bc=A.boost;if(A.vo)A.bc+=(A.vo.b-A.bc)*0.2;var f=(u-c.marks.takeoff)/(c.marks.landing-c.marks.takeoff);if(f>0&&f<1){if(A.jf)jfAir(p,A,u,f,w);else{p.air=A.bc*4*f*(1-f)*w;p.airN=A.boost*4*f*(1-f)*w;}}}}
-    if(tl>A.tail+A.fout)p.act=null;}
+    if(tl>A.tail+A.fout)p.act=null;}else p.h3=null;
+  suave(p,A,w);
+  if(p.h3==='R'&&G.phase==='windup'){p.apply(poseLee);p.handR(p.hl||(p.hl=new V3()));}
   p.apply(p.pose);if(p.act&&p.act.back)archBack(p);contacto(p);p.airO=p.airN;pies(p,spd);vida(p,spd);zurStep(p);}
 /* ======================= SALTO (0.7.2) =======================
    Antes el salto tenia dos fuentes: la cadera del clip (que sube como un salto de unos 0.53 m y dura 0.66 s en el aire) mas una
@@ -2391,7 +2445,7 @@ function ik2(U,S,E,T){_pa.setFromMatrixPosition(U.matrixWorld);_pk.setFromMatrix
 function contacto(p){try{var A=p.act;if(!CT_ON||!A||REP.on||!G||G.phase==='menu')return;var n=R&&R.next,F=R&&R.F,B=p.bones;
   /* el juego sigue usando la mano tal como la leia antes (pose del clip, sin correr el cuerpo y con el salto de antes): de ahi sale el
      vuelo siguiente, asi que el balance no cambia. Lo corregido solo se dibuja. */
-  if(n&&F&&n.pl===p&&G.phase==='live'&&n.t-F.t<0.1&&n.t-F.t>=0){var y0=p.root.position.y;p.root.position.y=p.airO||0;if(!p.hv)p.hv=new V3();ctMano(p,ctTipo(n),p.hv);p.root.position.y=y0;p.hsT=tG;}
+  if(n&&F&&n.pl===p&&G.phase==='live'&&n.t-F.t<0.1&&n.t-F.t>=0){var y0=p.root.position.y;p.root.position.y=p.airO||0;if(!p.hv)p.hv=new V3();if(p.h3)p.apply(poseLee);ctMano(p,ctTipo(n),p.hv);if(p.h3)p.apply(p.pose);p.root.position.y=y0;p.hsT=tG;}
   /* se recalcula en cada paso hasta el contacto: el jugador todavia se esta moviendo y girando */
   if(n&&F&&n.pl===p&&G.phase==='live'&&!(n.team===1&&n.ok===false)&&tG<=A.tC&&Math.abs(F.t0+n.t-A.tC)<0.06){
     var ty=ctTipo(n),ho=ctMide(p,A,ty),g=CT_G[ty],yw=p.root.rotation.y,cy=Math.cos(yw),sy=Math.sin(yw);fPos(F,n.t,_cb);
@@ -2514,6 +2568,12 @@ function pieMide(p){var o={sL:1},P=[poseEsp,poseEspD],N=['S','D'],yw=p.root.rota
       if(i===0&&k===0)o.sL=lx>=0?1:-1;w+=Math.abs(lx);f+=lz;h+=_pe.y-p.root.position.y;}
     o['w'+N[i]]=Math.max(0.08,w/2);o['f'+N[i]]=f/2;o['h'+N[i]]=h/2;}
   p.apply(p.pose);p.root.updateMatrixWorld(true);return o;}
+/* 0.25.0: largo de la pierna (cadera a tobillo) sin tirones: cerca del maximo se acerca poco a poco y su velocidad cambia hasta PF_A por paso */
+var PF_S=0.04,PF_A=0.016;
+function hyp3(a,b,c){return Math.sqrt(a*a+b*b+c*c);}
+function pieFreno(f,d,lmax,dt,d0,w){var m=lmax-PF_S,s=dt*60,v,dv;if(d>m)d=m+PF_S*(1-Math.exp(-(d-m)/PF_S));if(f.ld==null||tG-f.lt>0.05){f.ld=d0;f.lv=0;f.lt=tG;}if(s<=0)return d0+(f.ld-d0)*w;f.lt=tG;
+  /* sigue a d con la velocidad que trae mas un cambio limitado; frena a tiempo para no pasarse */
+  var err=d-f.ld;v=clamp(err/s,-Math.sqrt(2*PF_A*Math.abs(err)),Math.sqrt(2*PF_A*Math.abs(err)));dv=clamp(v-f.lv,-PF_A*s,PF_A*s);f.lv+=dv;f.ld=clamp(f.ld+f.lv*s,0.2,lmax);return d0+(f.ld-d0)*w;}
 function pieSuelta(f,dur){f.st=1;f.s=0;f.sx=f.x;f.sz=f.z;f.dur=dur;}
 function pies(p,spd){try{
   if(!PIE_ON||!poseEsp||!G||G.phase==='menu'||REP.on||(p.team===1&&qStep>=1)){p.ikW=0;return;}
@@ -2541,7 +2601,7 @@ function pies(p,spd){try{
     /* si el pie apoyado ya no alcanza, primero levanta el talon; si ni asi, despega (a la carrera hay fase de vuelo) */
     var dh=hyp(px-_pa.x,pz-_pa.z);if(dh<lmax){var mn=_pa.y-Math.sqrt(lmax*lmax-dh*dh);if(py<mn){if(f.st===0&&mn-py>0.14)pieSuelta(f,dur);py=Math.min(mn,ry+h0+0.14);}}else if(f.st===0)pieSuelta(f,dur);
     _pt.set(_pe.x+(px-_pe.x)*w,_pe.y+(py-_pe.y)*w,_pe.z+(pz-_pe.z)*w);
-    var d=clamp(_pa.distanceTo(_pt),Math.abs(l1-l2)+0.04,lmax);
+    var d=clamp(_pa.distanceTo(_pt),Math.abs(l1-l2)+0.04,lmax);if(MOV_ON&&SV_ON)d=pieFreno(f,hyp3(px-_pa.x,py-_pa.y,pz-_pa.z),lmax,dt,_pa.distanceTo(_pe),w);
     /* rodilla: abre o cierra la pantorrilla en el plano en que ya dobla el clip */
     _pu.copy(_pa).sub(_pk);_pw.copy(_pe).sub(_pk);_pn.copy(_pu).cross(_pw);var nl=_pn.length();if(nl<0.12*l1*l2)_pn.set(-cy,0,sy);else _pn.multiplyScalar(1/nl); /* pierna casi recta: la rodilla dobla hacia el frente del jugador */
     var c0=clamp(_pu.dot(_pw)/(l1*l2),-1,1),c1=clamp((l1*l1+l2*l2-d*d)/(2*l1*l2),-1,1),ph=Math.acos(c1)-Math.acos(c0);
@@ -2554,7 +2614,7 @@ function pies(p,spd){try{
 /* 0.5.0 vida: respiracion cuando esta quieto, la cabeza sigue al balon y un saltito (split-step) de los zagueros justo antes del golpe
    rival. Solo se ve: no cambia posiciones, tiempos ni manos del juego (las manos se leen antes de girar la cabeza: es otra cadena). */
 var _lx=new V3(),_ly=new V3(0,1,0);
-function rotW(b,ax,ang){if(!b||!b.parent)return;b.parent.updateWorldMatrix(true,false);b.parent.getWorldQuaternion(_qw);_qi.copy(_qw).invert();_qr.setFromAxisAngle(ax,ang);b.quaternion.premultiply(_qw).premultiply(_qr).premultiply(_qi);}
+function rotW(b,ax,ang){if(!MOV_ON)throw new Error('mov=0');if(!b||!b.parent)return;b.parent.updateWorldMatrix(true,false);b.parent.getWorldQuaternion(_qw);_qi.copy(_qw).invert();_qr.setFromAxisAngle(ax,ang);b.quaternion.premultiply(_qw).premultiply(_qr).premultiply(_qi);}
 function vida(p,spd){try{if(!G||G.phase==='menu'||REP.on)return;var B=p.bones,busy=p.act?1:0;
   _lx.set(Math.cos(p.yaw),0,-Math.sin(p.yaw));
   /* respiracion */
@@ -2648,7 +2708,7 @@ function repStep(rdt){REP.t+=rdt*0.5;var best=null,n=Math.min(REP.n,REP.cap),j,f
 var BVIS=new V3(),BVoff=new V3(),_bfl=new V3(),_bsim=new V3(),BVF=null,BVtg=-1,BVoffT=-9,bvSw=false;
 function bvOut(){if(bvSw){ball.position.copy(_bsim);bvSw=false;}}
 function ballUpdate(dt){var F=R&&R.F;
-  if(G.phase==='pre'||G.phase==='windup'){var s=R.srv,sv=s.pl;sv.handR(tmpV);
+  if(G.phase==='pre'||G.phase==='windup'){var s=R.srv,sv=s.pl;if(sv.h3==='R'&&sv.hl&&G.phase==='windup')tmpV.copy(sv.hl);else sv.handR(tmpV);
     if(G.phase==='windup'&&tG>=s.tToss){if(!s.p0)s.p0=tmpV.clone();var k=clamp((tG-s.tToss)/(s.tC-s.tToss),0,1);ball.position.lerpVectors(s.p0,tmpV,k*k);ball.position.y+=Math.sin(k*Math.PI)*(s.type==='jump'?1.5:0.75);}
     else{ball.position.copy(tmpV);ball.position.y+=0.1;}
     if(G.phase==='windup'&&tG>=s.tC&&!(NET.on&&G.serving===1))launchServe();return;}
@@ -3734,6 +3794,10 @@ function coachFrame(rdt){try{if(!COACH.length||(BOT&&BOT.sim))return;var ci=CLIP
 
 /* ======================= CARGA ======================= */
 var B3='/juegos/bareboru/3d/',B6='/juegos/bareboru6/3d/';
+/* los 18 gestos con balon a 60 cuadros por segundo (3d/clips60, mismos tiempos y marcas); si uno no baja, se usa el de siempre */
+var CLIP60=' ataque ataque_corto saque_flotante saque_salto bloqueo_frente bloqueo_izq bloqueo_der recibo_frente recibo_izq recibo_der voleo_frente voleo_izq voleo_der devolucion plancha_frente plancha_izq plancha_der defensa_rodilla ';
+function loadClip(n){var u=(CLIP_LIST[n].b6?B6:B3)+'clips/'+n+'.glb';if(!MOV_ON||CLIP60_OFF||CLIP60.indexOf(' '+n+' ')<0)return loadGLB(u);return loadGLB(B6+'clips60/'+n+'.glb').then(function(g){g.c60=true;return g;}).catch(function(){return loadGLB(u);});}
+var CLIP60_OFF=false;try{if(new URLSearchParams(location.search).get('c60')==='0')CLIP60_OFF=true;}catch(e){}
 var CLIP_LIST={espera:{},espera_defensa:{},desplaza_lateral:{},desplaza_frente_atras:{},recibo_frente:{contact:0.4589},recibo_izq:{contact:0.5706},recibo_der:{contact:0.4654},
   plancha_frente:{contact:0.3964},defensa_rodilla:{contact:0.4776},voleo_frente:{contact:0.7179},devolucion:{contact:0.4507},
   ataque:{takeoff:0.5874,landing:0.7273,contact:0.6573},bloqueo_frente:{takeoff:0.5812,landing:0.7749,contact:0.6702},
@@ -3914,7 +3978,7 @@ function ktMem(){try{var seen={},tot=0,nk=0,n=0;function add(t){if(!t||!t.isText
 function ktTxt(){try{var t=performance.now();if(t-KT.mbT>2000){KT.mbT=t;ktMem();}return ' · tex '+KT.mb+' MB'+(KT.on?' ktx2':'');}catch(e){return '';}}
 function cargar(){try{ktInit();}catch(eK){}var jobs=[],done=0,total=0,SRC={};
   function tick(){done++;$('loadT').textContent=L('Cargando la cancha… ','Loading the court… ')+Math.round(done*100/total)+'%';}
-  Object.keys(CLIP_LIST).forEach(function(n){total++;jobs.push(loadGLB((CLIP_LIST[n].b6?B6:B3)+'clips/'+n+'.glb').then(function(g){CLIPS[n]=prepClip(n,g,CLIP_LIST[n]);tick();},function(e){if(CLIP_LIST[n].b6){tick();return;}throw e;}));});
+  Object.keys(CLIP_LIST).forEach(function(n){total++;jobs.push(loadClip(n).then(function(g){CLIPS[n]=prepClip(n,g,CLIP_LIST[n]);tick();},function(e){if(CLIP_LIST[n].b6){tick();return;}throw e;}));});
   /* 0.9.0: la arena de la marca entra en la misma carga; si falla, el juego sigue con la arena dibujada por codigo */
   if(ARENA_ON){total++;if(!HOLD)total++;jobs.push(Promise.all([gxArena(),ktTex(B6+'arena/cancha_'+CFG.brand,'.webp',function(){},loadTexC).then(null,function(){return null;}),gxPisoLoad()]).then(function(r){arenaBuild(r[0],r[1],r[2]);tick();if(HOLD)return null;return utLoadP().then(function(){tick();},function(){tick();});},function(e){try{console.warn('arena',e);}catch(e2){}tick();if(!HOLD)tick();}));}
   /* 0.15.0: la luz de entorno del HDRI entra en la misma carga; si falla se queda la luz pintada */
