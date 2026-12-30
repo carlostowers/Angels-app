@@ -186,7 +186,11 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB6_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.25.0',ASSET_V='2';
+var APP_VERSION='0.27.0',ASSET_V='2';
+/* 0.27.0 (Carlos, 30 dic.): el saque a la esquina profunda de Z5 hacia ace muy facil. El pasador rival llegaba, pero justo, y la perdia 4 de cada
+   10 veces en Normal. Ahora casi siempre la levanta como bola de emergencia (ai.ctl, por nivel). Ver recepPlan. ?control=0 lo quita. */
+/* 0.26.0 (Carlos, 30 dic.): jugadores vivos. La espera sale de la captura en movimiento y cada jugador tiene su ritmo, su postura y su forma de
+   seguir el balon. Ver JUGADORES VIVOS. ?vivos=0 lo quita. */
 /* 0.25.0 (Carlos, 30 dic.): movimientos. Uno: los 18 gestos con balon a 60 cuadros por segundo, como vienen en la captura original (antes a 30);
    Dos: vuelven los pies plantados, el brazo que llega al balon, la respiracion y la cabeza que sigue el balon, apagados desde la 0.11.0 por un
    nombre repetido (_qr). Tres: los cambios de movimiento conservan el impulso del cuerpo. Ver MOVIMIENTOS SUAVES. ?mov=0 vuelve a la 0.24.0. */
@@ -1278,9 +1282,9 @@ function archBack(p){try{var tb=tG-p.act.tC,a=clamp((tb+0.22)/0.22,0,1)*clamp(1-
 
 /* ======================= REGLAS Y ESTADO ======================= */
 var DIFFS={
-  easy:{choTS:0.4,winP:0.11,winG:0.26,magR:1.9,digR:1.4,attR:2.3,spikeTS:0.55,setTS:0.75,airTS:0.6,ai:{rec:0,lee:0.16,mem:0.6,commit:0.6,dig:0.55,spd:4.2,react:0.34,skill:-0.10,srvT:1.75,spread:1.0,atDef:0.50,v0:12.5,v1:15.5,err:0.12,blkV:3.0,blkP:0.50,smart:0.30,jump:0,read:0}},
-  normal:{choTS:1,winP:0.085,winG:0.20,magR:1.5,digR:1.05,attR:1.8,spikeTS:0.75,setTS:0.9,airTS:1,ai:{rec:-0.02,lee:0.09,mem:0.8,commit:0.45,dig:0.43,spd:4.8,react:0.26,skill:0,srvT:1.5,spread:1.8,atDef:0.28,v0:16,v1:19,err:0.07,blkV:4.2,blkP:0.72,smart:0.55,jump:0.25,read:0.9}},
-  hard:{choTS:1,winP:0.065,winG:0.15,magR:1.2,digR:0.8,attR:1.4,spikeTS:1,setTS:1,airTS:1,ai:{rec:0.04,lee:0.06,mem:1,commit:0.3,dig:0.66,spd:4.9,react:0.24,skill:0.04,srvT:1.3,spread:2.6,atDef:0.18,v0:18,v1:21,err:0.05,blkV:5.2,blkP:0.86,smart:0.65,jump:0.5,read:1.1}}};
+  easy:{choTS:0.4,winP:0.11,winG:0.26,magR:1.9,digR:1.4,attR:2.3,spikeTS:0.55,setTS:0.75,airTS:0.6,ai:{ctl:0.6,rec:0,lee:0.16,mem:0.6,commit:0.6,dig:0.55,spd:4.2,react:0.34,skill:-0.10,srvT:1.75,spread:1.0,atDef:0.50,v0:12.5,v1:15.5,err:0.12,blkV:3.0,blkP:0.50,smart:0.30,jump:0,read:0}},
+  normal:{choTS:1,winP:0.085,winG:0.20,magR:1.5,digR:1.05,attR:1.8,spikeTS:0.75,setTS:0.9,airTS:1,ai:{ctl:0.62,rec:-0.02,lee:0.09,mem:0.8,commit:0.45,dig:0.43,spd:4.8,react:0.26,skill:0,srvT:1.5,spread:1.8,atDef:0.28,v0:16,v1:19,err:0.07,blkV:4.2,blkP:0.72,smart:0.55,jump:0.25,read:0.9}},
+  hard:{choTS:1,winP:0.065,winG:0.15,magR:1.2,digR:0.8,attR:1.4,spikeTS:1,setTS:1,airTS:1,ai:{ctl:0.72,rec:0.04,lee:0.06,mem:1,commit:0.3,dig:0.66,spd:4.9,react:0.24,skill:0.04,srvT:1.3,spread:2.6,atDef:0.18,v0:18,v1:21,err:0.05,blkV:5.2,blkP:0.86,smart:0.65,jump:0.5,read:1.1}}};
 var D=DIFFS.easy,ASSIST=false;
 var HC=0.75,H_SET=2.0,H_SPIKE=3.05,TAKE=0.33,BLK_LEAD=0.28,USER_V=5.8,MATE_V=5.6,MAG_T=0.45,BW=0.62,WIN_PTS=15,REC_LEAD=0.12,HIT_LEAD=0.05;
 /* SALTO (0.7.2): SALTO va de 0 a 1 y sale de ?salto=0..100 (0 = el salto de 0.7.1). TAKE y BLK_LEAD se recalculan en jfInit al cargar los clips */
@@ -1531,7 +1535,13 @@ function recepPlan(F,n,pool){var A=D.ai,T=n.t-F.t,mal=Math.random()<(A.lee||0)*(
   n.grade=q>=0.62?'a':(q>=0.45?'b':(q>=0.3?'c':(q>=0.17?'d':'x')));
   if(bg>REC_PIE){n.slack=0;if(bg>REC_PIE+REC_PLA)n.ok=false;
     else{pc=clamp(0.62+(A.rec||0)*1.5,0.2,0.9)*(1-0.6*(bg-REC_PIE)/REC_PLA);if(Math.random()<pc){n.save=true;n.grade=Math.random()<0.3?'c':'d';}else n.grade='x';}}
+  recepControl(n,mal);
   best.task={x:n.p.x,z:n.p.z-0.1,t0:tG+rt};best.maxV=A.spd;memGuarda(n);}
+/* 0.27.0: llego al balon (de pie o en plancha) pero la cuenta decia que se le iba: segun su nivel la levanta como bola de emergencia. Si leyo mal
+   el saque, le cuesta mas. El que no llega sigue siendo ace */
+var CTL_ON=true;
+try{if(new URLSearchParams(location.search).get('control')==='0')CTL_ON=false;}catch(e){}
+function recepControl(n,mal){try{if(!CTL_ON||!n.ok||n.grade!=='x')return;if(Math.random()<(D.ai.ctl||0)*(mal?0.75:1))n.grade='d';}catch(e){}}
 /* gesto del receptor rival: de pie (con el lado que toca), o plancha si el balon le queda a mas de 30 cm; la plancha estira al jugador hasta
    dejar el balon al alcance de la mano, y si no llegaba se queda corto de verdad */
 function recepGesto(n,F){var p=n.pl,tC=F.t0+n.t,dx=n.p.x-p.x,dz=n.p.z-p.z,d=hyp(dx,dz)||1,falta,k,sd;
@@ -2264,10 +2274,47 @@ function suave(p,A,wA){if(!MOV_ON||!SV_ON||!G||G.phase==='menu')return;try{
   }catch(e2){p.sv=null;if(window.console)console.error(e2);}}
 /* q = exp(x,y,z) * q */
 function svPone(q,x,y,z){svExp(x,y,z);var a=_sq[0],b=_sq[1],c=_sq[2],d=_sq[3],qx=q._x,qy=q._y,qz=q._z,qw=q._w;q._x=d*qx+a*qw+b*qz-c*qy;q._y=d*qy-a*qz+b*qw+c*qx;q._z=d*qz+a*qy-b*qx+c*qw;q._w=d*qw-a*qx-b*qy-c*qz;}
+/* ======================= JUGADORES VIVOS (0.26.0; ?vivos=0 lo quita) =======================
+   Desde la 0.5.0 las dos esperas eran un cuadro fijo, porque al repetir la captura los pies resbalaban. Con los pies plantados (0.25.0) ya se
+   puede usar completa. Tres esperas: de pie con los brazos sueltos, baja de defensa, y en la malla con las manos arriba, listo para bloquear.
+   Uno: el tiempo de la captura va y viene suave por un tramo (VV_T), asi no hay costura; cada jugador lleva su fase y su ritmo;
+   Dos: el peso pasa de una pierna a la otra: la cadera se corre lo que se corre en la captura y los pies se quedan donde estan;
+   Tres: la postura de cada uno es distinta: mezcla de 0 a VV_ALTO con la de pie (el libero, siempre la mas baja), torso mas o menos inclinado y
+      girado, brazos mas o menos abiertos, pies mas o menos abiertos y un pie adelante.
+   Cuatro: cada V.pt segundos cambia el pie de adelante, y eso lo obliga a dar un pasito.
+   Mientras el juego lee la mano (saque y golpe) la espera es el cuadro fijo de siempre: los partidos salen iguales.
+   Los rasgos salen del equipo y del puesto, no de Math.random. Solo se dibuja: la cadera se corre despues de que el juego lee la mano. */
+var VV_ON=true,VV_T={pie:[0.3,2.75],def:[0.35,3.45],red:[3.66,4.78]},VV_ALTO=0.3,VV_CAD=1,poseVv=null;
+try{if(new URLSearchParams(location.search).get('vivos')==='0')VV_ON=false;}catch(e){}
+function vvAz(a,b){var s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);}
+function vvRasgo(p){var i=p.idx+1,t=p.team*7+1;return {f:vvAz(i,t)*6.283,r:0.8+0.4*vvAz(i,t+2),alto:VV_ALTO*vvAz(i,t+3),cab:0.09+0.07*vvAz(i,t+4),t:0,tg:tG,cx:0,cv:0,m:'',w:0,wp:0,
+  inc:-0.05+0.17*vvAz(i,t+5),gi:-0.12+0.24*vvAz(i,t+6),br:-0.02+0.18*vvAz(i,t+7),an:0.92+0.36*vvAz(i,t+8),ad:0.055+0.06*vvAz(i,t+9),hd:-0.05*vvAz(i,t+10),pt:2.4+2.8*vvAz(i,t+11)};}
+/* tramo: el tiempo va y viene; devuelve el punto de la captura (0 a 1) y deja en V.h la cadera de lado (m), contada desde el medio del tramo */
+function vvPunto(p,V,c,k,vel){var s=VV_T[k],m=(s[0]+s[1])/2,h=(s[1]-s[0])/2,x=V.f+V.t*vel*V.r/h,q=m+h*Math.sin(x),g=seg(c.t0+q,c.hip.t),v=c.hip.v,hx=lerp(v[g[0]*3],v[g[1]*3],g[2]);
+  if(c.vv==null)c.vv={};if(c.vv[k]==null){var a=0;for(var i=0;i<=20;i++){g=seg(c.t0+s[0]+2*h*i/20,c.hip.t);a+=lerp(v[g[0]*3],v[g[1]*3],g[2]);}c.vv[k]=a/21;}
+  V.h=(hx-c.vv[k])*0.99/c.restHipY;return q/c.dur;}
+function vvEspera(p,out){try{if(!VV_ON||!MOV_ON||!CLIPS.espera.hip||!CLIPS.espera_defensa.hip)return false;if(leeMano(p))return false;var V=p.vv||(p.vv=vvRasgo(p)),dt=clamp(tG-V.tg,0,0.05);V.tg=tG;V.t+=dt;if(!poseVv)poseVv=newPose();
+  var e=CLIPS.espera,d=CLIPS.espera_defensa,k=p.low?'def':(p.netc?'red':'pie');V.m=k;
+  if(k==='def'){clipPose(d,vvPunto(p,V,d,'def',0.75),out);var h=V.h,a=p.lib?0:V.alto;out.hy=Math.min(out.hy,1);if(a>0.01){clipPose(e,vvPunto(p,V,e,'pie',0.5),poseVv);blendPose(out,poseVv,a,out);}out.hy+=V.hd;V.h=h;}
+  else clipPose(e,vvPunto(p,V,e,k,k==='red'?0.45:0.5),out);
+  return true;}catch(er){return false;}}
+/* corre la cadera de lado y pone la postura de cada uno. Los pies los deja plantados pies(). En un gesto, en carrera y en el que saca no hay postura */
+var _vf=new V3();
+function vvCadera(p,spd){try{var V=p.vv;if(!VV_ON||!MOV_ON||!V)return;var B=p.bones,quieto=clamp(1-spd/0.8,0,1),lib=!p.act&&!p.ap&&!p.glide&&p.air<0.01,sac=(G.phase==='pre'||G.phase==='windup')&&R&&R.srv&&R.srv.pl===p;
+  V.w+=clamp((lib&&!sac&&spd<1.2?1:0)-V.w,-0.1,0.05);V.wp+=clamp((lib?quieto:0)-V.wp,-0.06,0.05);
+  var x=lib?V.h*VV_CAD*V.wp:0;var iw=p.ikW||0,cw=iw*iw*(3-2*iw);
+  /* resorte con amortiguacion critica: la cadera arranca y frena suave aunque cambie la postura */
+  V.cv+=(x-V.cx)*0.016-V.cv*0.253;V.cx+=V.cv;
+  if(Math.abs(V.cx)>0.0005&&cw>0){B.Hips.position.x+=V.cx*cw*(p.hipRest.y||98.8)/0.99;B.Hips.updateMatrixWorld(true);}
+  if(V.w>0.01&&!leeMano(p)){var w=V.w*V.w*(3-2*V.w)*(V.m==='red'?0.35:1);_lx.set(Math.cos(p.yaw),0,-Math.sin(p.yaw));_vf.set(Math.sin(p.yaw),0,Math.cos(p.yaw));
+    rotW(B.Spine01,_lx,V.inc*w);rotW(B.Spine02,_ly,V.gi*w);rotW(B.LeftArm,_vf,V.br*w);rotW(B.RightArm,_vf,-V.br*w);}
+  }catch(e){}}
+/* el pie de adelante (1 izquierdo, -1 derecho) de este jugador ahora */
+function vvPie(V){return Math.floor(V.t/V.pt+V.f)%2===0?1:-1;}
 function animate(p){var spd=hyp(p.vx,p.vz);
   /* 0.5.0: las dos esperas son un cuadro fijo; se calculan una vez y se copian */
   if(!poseEsp){poseEsp=clipPose(CLIPS.espera,0.55,newPose());poseEspD=clipPose(CLIPS.espera_defensa,0.25,newPose());poseEspD.hy=Math.min(poseEspD.hy,1);}
-  copyPose(p.low?poseEspD:poseEsp,poseIdle);
+  if(!vvEspera(p,poseIdle))copyPose(p.low?poseEspD:poseEsp,poseIdle);
   poseIdle.hy+=Math.sin(tAll*1.65+p.seed)*0.002;
   if(spd>0.05&&MV&&!p.netc){var fy0=p.yaw,l0=p.vx*Math.cos(fy0)-p.vz*Math.sin(fy0),f0=p.vx*Math.sin(fy0)+p.vz*Math.cos(fy0);
     var sS=mvPick(MV.side,l0,0),sF=mvPick(MV.fb,f0,1);mvLoop(MV.cS,sS,p.dist,poseMove);mvLoop(MV.cF,sF,p.dist,poseMoveF);
@@ -2291,7 +2338,7 @@ function animate(p){var spd=hyp(p.vx,p.vz);
     if(tl>A.tail+A.fout)p.act=null;}else p.h3=null;
   suave(p,A,w);
   if(p.h3==='R'&&G.phase==='windup'){p.apply(poseLee);p.handR(p.hl||(p.hl=new V3()));}
-  p.apply(p.pose);if(p.act&&p.act.back)archBack(p);contacto(p);p.airO=p.airN;pies(p,spd);vida(p,spd);zurStep(p);}
+  p.apply(p.pose);if(p.act&&p.act.back)archBack(p);contacto(p);p.airO=p.airN;vvCadera(p,spd);pies(p,spd);vida(p,spd);zurStep(p);}
 /* ======================= SALTO (0.7.2) =======================
    Antes el salto tenia dos fuentes: la cadera del clip (que sube como un salto de unos 0.53 m y dura 0.66 s en el aire) mas una
    parabola que el juego le sumaba (0.35 m en el remate) en ese mismo tiempo. Subia casi 0.9 m en 0.33 s: como con gravedad de 16 m/s2,
@@ -2589,12 +2636,15 @@ function pies(p,spd){try{
   p.ikW=w;
   var pvx=p.vx+p.avx,pvz=p.vz+p.avz;if(p.avx||p.avz)spd=hyp(pvx,pvz);
   var ux=spd>0.05?pvx/spd:0,uz=spd>0.05?pvz/spd:0,lead=Math.min(0.26,0.05+spd*0.09),trig=Math.max(0.1,2*lead),dur=clamp(0.3-spd*0.03,0.16,0.3),hgt=0.05+Math.min(0.07,spd*0.02);
-  for(i=0;i<2;i++){f=ft[i];var sd=(i===0?PIE.sL:-PIE.sL)*hw;f.tx=p.x+p.ax+sd*cy+fz*sy+ux*lead;f.tz=p.z+p.az-sd*sy+fz*cy+uz*lead;f.d=hyp(f.x-f.tx,f.z-f.tz);
+  var vv=VV_ON&&MOV_ON&&p.vv?p.vv:null,va=vv?vv.wp*(vv.m==='red'?0.3:1):0,vs=va>0?vv.ad*vvPie(vv)*va:0;if(vv)hw*=1+(vv.an-1)*va;
+  for(i=0;i<2;i++){f=ft[i];var sd=(i===0?PIE.sL:-PIE.sL)*hw,fv=fz+(i===0?vs:-vs);f.tx=p.x+p.ax+sd*cy+fv*sy+ux*lead;f.tz=p.z+p.az-sd*sy+fv*cy+uz*lead;
+    /* 0.26.0: el destino del pie, contado desde el cuerpo, se mueve hasta 3 cm por paso; antes brincaba al arrancar o cambiar de postura */
+    if(vv){var ox=f.tx-p.x-p.ax,oz=f.tz-p.z-p.az;if(f.ox==null||w0<=0||tG-f.ot>0.05){f.ox=ox;f.oz=oz;}f.ot=tG;var od=hyp(ox-f.ox,oz-f.oz),ol=od>0.03*dt*60?0.03*dt*60/od:1;f.ox+=(ox-f.ox)*ol;f.oz+=(oz-f.oz)*ol;f.tx=p.x+p.ax+f.ox;f.tz=p.z+p.az+f.oz;}f.d=hyp(f.x-f.tx,f.z-f.tz);
     if(f.st===0&&f.d>1.2){f.x=f.tx;f.z=f.tz;f.d=0;}}
   /* da el paso el pie que quedo mas atras, y solo si el otro esta apoyado o ya va llegando */
   var a=ft[0].d>=ft[1].d?0:1;for(k=0;k<2;k++){i=k===0?a:1-a;f=ft[i];var ot=ft[1-i];if(f.st===0&&f.d>trig&&(ot.st===0||ot.s>0.55))pieSuelta(f,dur);}
   for(i=0;i<2;i++){f=ft[i];var names=PIE_B[i],U=B[names[0]],S=B[names[1]],Fb=B[names[2]],px,pz,py=ry+h0;
-    if(f.st===1){f.s+=dt/f.dur;if(f.s>=1){f.st=0;f.s=0;f.x=f.tx;f.z=f.tz;px=f.x;pz=f.z;}else{var e=f.s*f.s*(3-2*f.s);px=f.sx+(f.tx-f.sx)*e;pz=f.sz+(f.tz-f.sz)*e;py+=hgt*Math.sin(Math.PI*f.s);}}
+    if(f.st===1){f.s+=dt/f.dur;if(f.s>=1){f.st=0;f.s=0;f.x=f.tx;f.z=f.tz;px=f.x;pz=f.z;}else{var e=f.s*f.s*(3-2*f.s);px=f.sx+(f.tx-f.sx)*e;pz=f.sz+(f.tz-f.sz)*e;var hs=Math.sin(Math.PI*f.s);py+=hgt*(vv?hs*hs:hs);}}
     else{px=f.x;pz=f.z;}
     _pa.setFromMatrixPosition(U.matrixWorld);_pk.setFromMatrixPosition(S.matrixWorld);_pe.setFromMatrixPosition(Fb.matrixWorld);Fb.getWorldQuaternion(_qf);
     var l1=_pa.distanceTo(_pk),l2=_pk.distanceTo(_pe),lmax=0.985*(l1+l2);if(l1<0.05||l2<0.05)continue;
@@ -2607,10 +2657,14 @@ function pies(p,spd){try{
     var c0=clamp(_pu.dot(_pw)/(l1*l2),-1,1),c1=clamp((l1*l1+l2*l2-d*d)/(2*l1*l2),-1,1),ph=Math.acos(c1)-Math.acos(c0);
     if(Math.abs(ph)>1e-4){rotW(S,_pn,ph);var cp=Math.cos(ph),sp=Math.sin(ph);_pu.copy(_pn).cross(_pw);_pw.multiplyScalar(cp).addScaledVector(_pu,sp);}
     /* muslo: lleva el tobillo a su pisada */
-    _pe.copy(_pk).add(_pw).sub(_pa);_pt.sub(_pa);var la=_pe.length(),lb=_pt.length();if(la>1e-4&&lb>1e-4){_pn.copy(_pe).cross(_pt);var sn=_pn.length(),cs=_pe.dot(_pt);if(sn>1e-6){_pn.multiplyScalar(1/sn);rotW(U,_pn,Math.atan2(sn,cs));}}
+    _pe.copy(_pk).add(_pw).sub(_pa);_pt.sub(_pa);var la=_pe.length(),lb=_pt.length();if(la>1e-4&&lb>1e-4){_pn.copy(_pe).cross(_pt);var sn=_pn.length(),cs=_pe.dot(_pt);_vk.copy(_pk).sub(_pa);if(sn>1e-6){_pn.multiplyScalar(1/sn);rotW(U,_pn,Math.atan2(sn,cs));_vk.applyAxisAngle(_pn,Math.atan2(sn,cs));}if(vv)vvRodilla(f,U,_vk,_pt,lb,sy,cy,w);}
     /* el pie conserva la orientacion del clip */
     Fb.parent.updateWorldMatrix(true,false);Fb.parent.getWorldQuaternion(_qg);Fb.quaternion.copy(_qg.invert()).multiply(_qf);}
   }catch(e){}}
+/* 0.26.0: hacia donde apunta la rodilla (giro alrededor de la linea cadera-tobillo) cambia poco a poco: hasta VV_ROD por paso. El pie no se mueve */
+var _vk=new V3(),_va=new V3(),_vb=new V3(),VV_ROD=0.06;
+function vvRodilla(f,U,k,t,l,sy,cy,w){_va.copy(t).multiplyScalar(1/l);k.addScaledVector(_va,-k.dot(_va));if(k.length()<0.015)return;_vb.set(sy,0,cy);_vb.addScaledVector(_va,-_vb.dot(_va));
+  var c=_vb.dot(k),th;_vb.cross(k);th=Math.atan2(_vb.dot(_va),c);if(f.th==null||tG-f.tht>0.05)f.th=th;f.tht=tG;var d=wrapPi(th-f.th);f.th=wrapPi(f.th+clamp(d*0.35,-VV_ROD,VV_ROD));d=wrapPi(f.th-th)*w;if(Math.abs(d)>0.003)rotW(U,_va,d);}
 /* 0.5.0 vida: respiracion cuando esta quieto, la cabeza sigue al balon y un saltito (split-step) de los zagueros justo antes del golpe
    rival. Solo se ve: no cambia posiciones, tiempos ni manos del juego (las manos se leen antes de girar la cabeza: es otra cadena). */
 var _lx=new V3(),_ly=new V3(0,1,0);
@@ -2621,7 +2675,7 @@ function vida(p,spd){try{if(!G||G.phase==='menu'||REP.on)return;var B=p.bones,bu
   var wq=(1-busy)*clamp(1-spd/0.5,0,1);if(wq>0.02){var x=Math.sin(tAll*1.65+p.seed),a=0.012*x*wq;rotW(B.Spine01,_lx,-a);rotW(B.Spine02,_lx,-a);}
   /* la cabeza sigue al balon (no en celebraciones ni dentro de un gesto) */
   var ty=0,tp=0;if(G.phase!=='dead'&&G.phase!=='end'&&!busy){var dx=ball.position.x-p.x,dz=ball.position.z-p.z,dh=hyp(dx,dz);ty=clamp(wrapPi(Math.atan2(dx,dz)-p.yaw),-1.15,1.15);tp=clamp(Math.atan2(ball.position.y-1.65,Math.max(0.6,dh)),-0.3,0.6);}
-  if(p.lky==null){p.lky=0;p.lkp=0;}var k=Math.min(1,0.14);p.lky+=(ty-p.lky)*k;p.lkp+=(tp-p.lkp)*k;
+  if(p.lky==null){p.lky=0;p.lkp=0;}var k=(VV_ON&&MOV_ON&&p.vv)?p.vv.cab:Math.min(1,0.14);p.lky+=(ty-p.lky)*k;p.lkp+=(tp-p.lkp)*k;
   if(Math.abs(p.lky)>0.02||Math.abs(p.lkp)>0.02){rotW(B.neck,_ly,p.lky*0.45);rotW(B.Head,_ly,p.lky*0.55);rotW(B.neck,_lx,-p.lkp*0.4);rotW(B.Head,_lx,-p.lkp*0.6);}
   /* split-step: zagueros en espera baja, de 0.26 a 0.02 s antes del golpe rival */
   var n=R&&R.next,F=R&&R.F;if(G.phase==='live'&&n&&F&&n.type==='hit'&&n.pl&&n.pl.team!==p.team&&p.low&&!busy&&p.air<0.01){var lf=n.t-F.t;if(lf<0.26&&lf>0.02)p.root.position.y+=0.055*Math.sin(Math.PI*(0.26-lf)/0.24);}
