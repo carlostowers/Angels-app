@@ -186,7 +186,9 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB6_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.27.0',ASSET_V='2';
+var APP_VERSION='0.28.0',ASSET_V='2';
+/* 0.28.0 (Carlos, 30 dic.): remates distintos con las dos capturas que ya compro, el colocador y el receptor usan las capturas que no se veian,
+   y la velocidad del saque y del remate en el marcador. Ver REMATES Y GESTOS DISTINTOS y VELOCIDAD. ?gestos=0 y ?mph=0 los quitan. */
 /* 0.27.0 (Carlos, 30 dic.): el saque a la esquina profunda de Z5 hacia ace muy facil. El pasador rival llegaba, pero justo, y la perdia 4 de cada
    10 veces en Normal. Ahora casi siempre la levanta como bola de emergencia (ai.ctl, por nivel). Ver recepPlan. ?control=0 lo quita. */
 /* 0.26.0 (Carlos, 30 dic.): jugadores vivos. La espera sale de la captura en movimiento y cada jugador tiene su ritmo, su postura y su forma de
@@ -1436,7 +1438,7 @@ function spikeFlight(p0,L,speed){var d=hyp(L.x-p0.x,L.z-p0.z);var F=overNet('spi
 /* ---------- acciones de animacion ---------- */
 function setAct(p,name,tC,o){o=o||{};var c=CLIPS[name];if(!c)return;p.act={clip:c,mark:o.mark!=null?o.mark:(c.marks.contact!=null?c.marks.contact:0.5),tC:tC,lead:o.lead!=null?o.lead:0.45,fin:o.fin||0.18,tail:o.tail!=null?o.tail:0.45,fout:o.fout||0.3,boost:o.boost||0,rate:o.rate||1};p.act.jf=jfOf(c,p.act.boost);
   if(NET.on&&p.team===0&&G&&(G.phase==='live'||G.phase==='windup'||G.phase==='pre'))nSend('act',{i:p.idx,n:name,dt:tC-tG,o:o});}
-function celebrate(w){for(var i=0;i<ALL.length;i++){var p=ALL[i];p.task=null;p.glide=null;if(p.team===w)setAct(p,['celebra_1','celebra_2','celebra_3'][(i+G.sc[0]+G.sc[1])%3],tG+i*0.07,{mark:0.14,lead:0,fin:0.3,tail:1.7,fout:0.4});else setAct(p,(i+G.sc[0])%2?'lamenta_1':'lamenta_2',tG+i*0.05,{mark:0.08,lead:0,fin:0.35,tail:1.6,fout:0.4});}try{coachPunto(w);}catch(e){}}
+function celebrate(w){for(var i=0;i<ALL.length;i++){var p=ALL[i];p.task=null;p.glide=null;if(p.cae||(p.act&&(p.act.cae||(GES_ON&&MOV_ON&&p.act.clip.name.indexOf('plancha')===0&&tG-p.act.tC<0.9))))continue;if(p.team===w)setAct(p,['celebra_1','celebra_2','celebra_3'][(i+G.sc[0]+G.sc[1])%3],tG+i*0.07,{mark:0.14,lead:0,fin:0.3,tail:1.7,fout:0.4});else if(GES_ON&&MOV_ON&&CLIPS.lamenta_3&&(i+G.sc[0]+G.sc[1])%3===2)setAct(p,'lamenta_3',tG+i*0.05,{mark:0.03,lead:0,fin:0.45,tail:1.6,fout:0.4});else setAct(p,(i+G.sc[0])%2?'lamenta_1':'lamenta_2',tG+i*0.05,{mark:0.08,lead:0,fin:0.35,tail:1.6,fout:0.4});}try{coachPunto(w);}catch(e){}}
 
 /* ---------- partido ---------- */
 var RV=RIVALS[0],STY='eq',TUT={on:false,hold:null,n:{}};
@@ -1623,7 +1625,7 @@ function aiFirstPlan(F,n){var s=-1,best=null,bm=-1e9,bmax=1,bd=0;
 
 var GRT={a:{sym:'#',es:'Perfecto',en:'Perfect',col:VOL},b:{sym:'+',es:'Bueno',en:'Good',col:CFG.acc},c:{sym:'!',es:'Jugable',en:'Playable',col:HUESO},d:{sym:'0',es:'Bola de emergencia',en:'Emergency ball',col:'#ff8a7a'}};
 function resolveFirst(n,F){var pl=n.pl;
-  if(n.team===1){if(!n.ok)return;R.contacts++;if(n.save){G.st.aiDive++;burst(new V3(pl.x,0.15,pl.z),['#d8dce6','#ffffff'],10);pop('',L('La salvaron','They saved it'),'#ff8a7a');}
+  if(n.team===1){if(!n.ok)return;R.contacts++;if(n.grade==='x')gesCae(pl,F);if(n.save){G.st.aiDive++;burst(new V3(pl.x,0.15,pl.z),['#d8dce6','#ffffff'],10);pop('',L('La salvaron','They saved it'),'#ff8a7a');}
     if(n.grade==='x'){var o=rnd(-5,5);if(n.rota){R.rota=(R.last.type==='soft'&&R.uso)||R.last;R.rotaT=tG;}R.F=n.cuerpo?flightToFloor('shank',ball.position,{x:clamp(pl.x+o*0.25,-4.3,4.3),z:Math.min(-0.5,pl.z+rnd(-1.4,0.3))},0.45):flightToFloor('shank',ball.position,{x:clamp(pl.x+o,-7,7),z:-rnd(10.5,13)},n.rota?0.8:1.15);R.F.to=1;R.last={team:1,pl:pl,type:'shank'};R.note='shank';if(!n.rota&&R.atk&&F.to===1&&(F.kind==='spike'||F.kind==='tip'))G.st.kill++;else if(BLQ_ON&&!NET.on&&!n.rota&&F.kind==='blockback')G.st.blk++;else if(BLQ_ON&&!NET.on&&!n.rota&&F.kind==='soft'&&R.uso)G.st.kill++;sBump();return;}
     sBump();makePass(1,pl,n.grade);return;}
   var d=hyp(pl.x-n.p.x,pl.z-n.p.z),want=(F.inb&&F.kind!=='blockback')||R.recv.press!=null;
@@ -2311,7 +2313,57 @@ function vvCadera(p,spd){try{var V=p.vv;if(!VV_ON||!MOV_ON||!V)return;var B=p.bo
   }catch(e){}}
 /* el pie de adelante (1 izquierdo, -1 derecho) de este jugador ahora */
 function vvPie(V){return Math.floor(V.t/V.pt+V.f)%2===0?1:-1;}
-function animate(p){var spd=hyp(p.vx,p.vz);
+/* ======================= REMATES Y GESTOS DISTINTOS (0.28.0; ?gestos=0 lo quita) =======================
+   El paquete de capturas trae dos remates: en uno el brazo baja con todo y en el otro se queda arriba. Antes toda bola que no fuera una rapida
+   se dibujaba igual. Ahora:
+   Uno: cada jugador arma el brazo mezclando los dos remates en su propia medida, con mas o menos arco, giro de tronco y piernas recogidas;
+   Dos: el tronco y el brazo terminan hacia donde va el balon (linea o diagonal). Antes del golpe solo se nota en tu jugador, o en el rival
+      cuando el juego ya ensena su lectura (Facil y Normal): en Dificil no delata nada;
+   Tres: en el toque, y en parte en el remate suave, el brazo se queda arriba como en la segunda captura;
+   Cuatro: el colocador usa la captura lateral si llega de lado; el que recibe un balon que le queda atras, la de recibir hacia atras; la plancha
+      hacia atras cae de espalda; y a veces el que no puede con un remate fuerte se va al piso.
+   Solo se dibuja. El juego sigue leyendo la mano con la captura de siempre (A.lee), asi que los partidos salen iguales. Nada usa Math.random. */
+var GES_ON=true,GES_UP=['Spine','Spine01','Spine02','neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand'],GES_BR=['RightShoulder','RightArm','RightForeArm','RightHand'],poseGe=null;
+try{if(new URLSearchParams(location.search).get('gestos')==='0')GES_ON=false;}catch(e){}
+function gesS(x,a,b){x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x);}
+function gesRasgo(p){var i=p.idx+1,t=p.team*7+31;return {mz:vvAz(i,t),cod:-0.12+0.5*vvAz(i,t+1),tor:0.5*vvAz(i,t+2),arq:-0.03+0.27*vvAz(i,t+3),pie:1.05*vvAz(i,t+4),iz:-0.35+0.6*vvAz(i,t+5)};}
+function gesPone(A,n,mark){var c=CLIPS[n];if(!c)return;A.lee={clip:A.clip,mark:A.mark};A.clip=c;A.mark=mark!=null?mark:(c.marks.contact!=null?c.marks.contact:0.5);}
+/* al empezar el gesto escoge la captura segun por donde le queda el balon */
+function gesEscoge(p){try{var A=p.act;if(!GES_ON||!MOV_ON||!A||A.gv||!G||G.phase!=='live'||tG<A.tC-A.lead)return;A.gv=1;var n=R&&R.next,F=R&&R.F,nm=A.clip.name;if(!n||!F||n.pl!==p||!n.p)return;
+  var y=(nm==='voleo_frente'&&p.fy!=null)?p.fy:p.yaw,dx=n.p.x-p.x,dz=n.p.z-p.z,lat=dx*Math.cos(y)-dz*Math.sin(y),fr=dx*Math.sin(y)+dz*Math.cos(y);
+  if(nm==='voleo_frente'){if(Math.abs(lat)>0.55&&Math.abs(lat)>Math.abs(fr))gesPone(A,lat>0?'voleo_izq':'voleo_der');}
+  else if(nm.indexOf('recibo_')===0||nm==='defensa_rodilla'){if(fr<-0.35&&Math.abs(lat)<0.7)gesPone(A,'recibo_atras');}
+  else if(nm==='plancha_frente'){if(fr<-0.6)gesPone(A,'plancha_atras',0.775);}
+  }catch(e){if(window.console)console.error(e);}}
+/* el remate fuerte lo tumba: sale de la jugada que ya se decidio (se le fue) y no toca su candado ni su puesto */
+function gesCae(p,F){try{if(!GES_ON||!MOV_ON||NET.on||!CLIPS.caida_golpe||!F||F.kind!=='spike'||(p.act&&p.act.clip.name.indexOf('plancha')===0))return;if(!(F.special||(F.pace>0.7&&(G.sc[0]+G.sc[1]+p.idx)%2===0)))return;
+  p.cae=tG+0.1;}catch(e){}}
+/* cae una decima despues del golpe, cuando ya nadie lee su mano */
+function gesCaePaso(p){if(tG<p.cae)return;if(tG-p.cae<0.3&&G&&(G.phase==='live'||G.phase==='dead'))p.act={clip:CLIPS.caida_golpe,mark:0.33,tC:tG,lead:0,fin:0.26,tail:1.7,fout:0.35,boost:0,rate:1.7,jf:null,gv:1,cae:true};p.cae=null;}
+/* mezcla de los dos remates. u: punto de la captura; s: segundos de captura desde el contacto */
+function gesMezcla(p,A,u,w){try{var n=A.clip.name;if(!GES_ON||!MOV_ON||(n!=='ataque'&&n!=='ataque_corto')||A.jump===false)return;var o=CLIPS[n==='ataque'?'ataque_corto':'ataque'];if(!o)return;
+  var s=(u-A.mark)*A.clip.dur;if(s<-0.45||s>0.7)return;var E=p.ge||(p.ge=gesRasgo(p)),a=E.mz*gesS(s,-0.45,-0.24)*(1-gesS(s,-0.3,-0.04)),b=0;
+  if(s>0&&A.gs!=null)b=(n==='ataque'?A.gs:(1-A.gs)*(0.45+0.5*E.mz))*gesS(s,-0.01,0.12);a*=w;b*=w;if(a<0.01&&b<0.01)return;if(!poseGe)poseGe=newPose();clipPose(o,o.marks.contact+s/o.dur,poseGe);
+  var L=a>=0.01?GES_UP:GES_BR,k=a>=0.01?a:b,i,q,g;for(i=0;i<L.length;i++){q=p.pose.q[L[i]];g=poseGe.q[L[i]];if(!q||!g)continue;_f[0]=k;qMix4(q,q._x,q._y,q._z,q._w,g._x,g._y,g._z,g._w);}
+  }catch(e){if(window.console)console.error(e);}}
+/* hacia donde va el balon visto por el que remata: positivo, a su izquierda */
+function gesRumbo(p,A){var dx,dz,y=p.yaw,L0=R&&R.last,F=R&&R.F,f;
+  if(A.gr==null&&tG>=A.tC-0.002&&L0&&L0.pl===p&&F&&(L0.type==='spike'||L0.type==='tip')){dx=F.v.x;dz=F.v.z;A.gr=clamp(wrapPi(Math.atan2(dx,dz)-y),-0.9,0.9);A.gs=L0.type==='tip'?1:clamp((0.5-F.pace)/0.25,0,0.7);}
+  if(A.gr!=null)f=A.gr;
+  else{var at=null,A0=R&&R.att,n=R&&R.next;if(p.team===0&&A0&&A0.pl===p&&A0.aim)at=A0.aim;else if(n&&n.pl===p&&n.pre&&n.pre.tgt)at=n.pre.tgt;f=at?clamp(wrapPi(Math.atan2(at.x-p.x,at.z-p.z)-y),-0.9,0.9):0;}
+  if(p.team===0&&ZUR_ON&&zurEs(p))f=-f;A.gf=A.gf==null?f:A.gf+(f-A.gf)*0.2;return A.gf;}
+/* giros de tronco, brazos y piernas sobre la captura; con la mano que lee el juego no se toca nada */
+function gesGira(p){try{var A=p.act;if(!GES_ON||!MOV_ON||!A||!G||G.phase==='menu'||REP.on)return;var n=A.clip.name;if(n!=='ataque'&&n!=='ataque_corto')return;if(leeMano(p)&&!p.h3)return;
+  var tl=tG-A.tC;if(tl<-0.5||tl>0.75)return;var B=p.bones,E=p.ge||(p.ge=gesRasgo(p)),f=gesRumbo(p,A),wd=gesS(tl,-0.48,-0.2)*(1-gesS(tl,-0.17,0.01)),
+    kt=(0.28*gesS(tl,-0.32,-0.05)+0.72*gesS(tl,0,0.14))*(1-gesS(tl,0.35,0.7)),kb=gesS(tl,0.015,0.15)*(1-gesS(tl,0.35,0.65))*(1-0.7*(A.gs||0)),y=p.root.rotation.y;
+  /* si el salto llega tarde, el gesto empieza a mitad: el estilo entra poco a poco */
+  if(A.g0==null)A.g0=tG;var ini=gesS(tG-A.g0,0,0.16);wd*=ini;kt*=ini;
+  _lx.set(Math.cos(y),0,-Math.sin(y));_vf.set(Math.sin(y),0,Math.cos(y));
+  var g1=f*0.85*kt-E.tor*wd;if(Math.abs(g1)>0.004){rotW(B.Spine01,_ly,g1*0.5);rotW(B.Spine02,_ly,g1*0.5);}
+  if(wd>0.01){rotW(B.Spine01,_lx,-E.arq*wd);rotW(B.RightArm,_vf,-E.cod*wd);rotW(B.LeftArm,_lx,-E.iz*wd);rotW(B.RightLeg,_lx,E.pie*wd);rotW(B.LeftLeg,_lx,E.pie*0.6*wd);}
+  if(kb>0.01&&Math.abs(f)>0.02)rotW(B.RightArm,_ly,f*0.8*kb);
+  }catch(e){if(window.console)console.error(e);}}
+function animate(p){var spd=hyp(p.vx,p.vz);if(p.cae)gesCaePaso(p);gesEscoge(p);
   /* 0.5.0: las dos esperas son un cuadro fijo; se calculan una vez y se copian */
   if(!poseEsp){poseEsp=clipPose(CLIPS.espera,0.55,newPose());poseEspD=clipPose(CLIPS.espera_defensa,0.25,newPose());poseEspD.hy=Math.min(poseEspD.hy,1);}
   if(!vvEspera(p,poseIdle))copyPose(p.low?poseEspD:poseEsp,poseIdle);
@@ -2332,13 +2384,14 @@ function animate(p){var spd=hyp(p.vx,p.vz);
   apStep(p);
   p.air=0;p.airN=0;
   if(p.act){var A=p.act,c=A.clip,tl=tG-A.tC,u=A.jf?jfU(A,tl):A.mark+tl*A.rate/c.dur,w=clamp((tl+A.lead)/A.fin,0,1)*clamp(1-(tl-A.tail)/A.fout,0,1);w=w*w*(3-2*w);
-    if(w>0){var lt=MOV_ON&&c.c60?leeMano(p):null;p.h3=null;if(lt){if(!poseLee)poseLee=newPose();copyPose(p.pose,poseLee);clipPose30(c,u,poseTmp);blendPose(poseLee,poseTmp,w,poseLee);p.h3=lt;}
-      clipPose(c,u,poseTmp);blendPose(p.pose,poseTmp,w,p.pose);
+    if(w>0){var lt=MOV_ON&&(c.c60||A.lee)?leeMano(p):null;p.h3=null;if(lt){if(!poseLee)poseLee=newPose();copyPose(p.pose,poseLee);if(A.lee)clipPose30(A.lee.clip,A.lee.mark+tl*A.rate/A.lee.clip.dur,poseTmp);else clipPose30(c,u,poseTmp);blendPose(poseLee,poseTmp,w,poseLee);p.h3=lt;}
+      clipPose(c,u,poseTmp);blendPose(p.pose,poseTmp,w,p.pose);gesMezcla(p,A,u,w);
       if(A.boost&&c.marks.takeoff!=null){if(A.bc==null)A.bc=A.boost;if(A.vo)A.bc+=(A.vo.b-A.bc)*0.2;var f=(u-c.marks.takeoff)/(c.marks.landing-c.marks.takeoff);if(f>0&&f<1){if(A.jf)jfAir(p,A,u,f,w);else{p.air=A.bc*4*f*(1-f)*w;p.airN=A.boost*4*f*(1-f)*w;}}}}
-    if(tl>A.tail+A.fout)p.act=null;}else p.h3=null;
+    if(GES_ON&&A.lee&&A.clip.name==='plancha_atras'&&tl>0.6&&CLIPS.caida_golpe)p.act={clip:CLIPS.caida_golpe,mark:0.64,tC:tG,lead:0,fin:0.28,tail:0.72,fout:0.35,boost:0,rate:2.2,jf:null,gv:1,cae:true};
+    else if(tl>A.tail+A.fout)p.act=null;}else p.h3=null;
   suave(p,A,w);
   if(p.h3==='R'&&G.phase==='windup'){p.apply(poseLee);p.handR(p.hl||(p.hl=new V3()));}
-  p.apply(p.pose);if(p.act&&p.act.back)archBack(p);contacto(p);p.airO=p.airN;vvCadera(p,spd);pies(p,spd);vida(p,spd);zurStep(p);}
+  p.apply(p.pose);if(p.act&&p.act.back)archBack(p);gesGira(p);contacto(p);p.airO=p.airN;vvCadera(p,spd);pies(p,spd);vida(p,spd);zurStep(p);}
 /* ======================= SALTO (0.7.2) =======================
    Antes el salto tenia dos fuentes: la cadera del clip (que sube como un salto de unos 0.53 m y dura 0.66 s en el aire) mas una
    parabola que el juego le sumaba (0.35 m en el remate) en ese mismo tiempo. Subia casi 0.9 m en 0.33 s: como con gravedad de 16 m/s2,
@@ -2479,7 +2532,7 @@ function ctMano(p,ty,out){return ty==='R'?p.handR(out):(ty==='T'?p.handsTop(out)
 function ctMide(p,A,ty){var c=A.clip;if(!c.ho)c.ho={};var k=ty+(A.back?'b':'');if(c.ho[k])return c.ho[k];
   var py=p.root.position.y;p.root.position.y=0;clipPose(c,A.mark,poseCt);p.apply(poseCt);if(A.back)archBack(p);ctMano(p,ty,_ch);
   var dx=_ch.x-p.root.position.x,dz=_ch.z-p.root.position.z,yw=p.root.rotation.y,cy=Math.cos(yw),sy=Math.sin(yw),o={x:dx*cy-dz*sy,y:_ch.y,z:dx*sy+dz*cy};
-  p.root.position.y=py;p.apply(p.pose);if(A.back)archBack(p);c.ho[k]=o;return o;}
+  p.root.position.y=py;p.apply(p.pose);if(A.back)archBack(p);gesGira(p);c.ho[k]=o;return o;}
 /* IK de dos huesos generico: lleva el extremo E (mano) a T moviendo U (brazo) y S (antebrazo) */
 function ik2(U,S,E,T){_pa.setFromMatrixPosition(U.matrixWorld);_pk.setFromMatrixPosition(S.matrixWorld);_pe.setFromMatrixPosition(E.matrixWorld);
   var l1=_pa.distanceTo(_pk),l2=_pk.distanceTo(_pe);if(l1<0.03||l2<0.03)return;var d=clamp(_pa.distanceTo(T),Math.abs(l1-l2)+0.03,0.99*(l1+l2));
@@ -2492,7 +2545,7 @@ function ik2(U,S,E,T){_pa.setFromMatrixPosition(U.matrixWorld);_pk.setFromMatrix
 function contacto(p){try{var A=p.act;if(!CT_ON||!A||REP.on||!G||G.phase==='menu')return;var n=R&&R.next,F=R&&R.F,B=p.bones;
   /* el juego sigue usando la mano tal como la leia antes (pose del clip, sin correr el cuerpo y con el salto de antes): de ahi sale el
      vuelo siguiente, asi que el balance no cambia. Lo corregido solo se dibuja. */
-  if(n&&F&&n.pl===p&&G.phase==='live'&&n.t-F.t<0.1&&n.t-F.t>=0){var y0=p.root.position.y;p.root.position.y=p.airO||0;if(!p.hv)p.hv=new V3();if(p.h3)p.apply(poseLee);ctMano(p,ctTipo(n),p.hv);if(p.h3)p.apply(p.pose);p.root.position.y=y0;p.hsT=tG;}
+  if(n&&F&&n.pl===p&&G.phase==='live'&&n.t-F.t<0.1&&n.t-F.t>=0){var y0=p.root.position.y;p.root.position.y=p.airO||0;if(!p.hv)p.hv=new V3();if(p.h3)p.apply(poseLee);ctMano(p,ctTipo(n),p.hv);if(p.h3){p.apply(p.pose);gesGira(p);}p.root.position.y=y0;p.hsT=tG;}
   /* se recalcula en cada paso hasta el contacto: el jugador todavia se esta moviendo y girando */
   if(n&&F&&n.pl===p&&G.phase==='live'&&!(n.team===1&&n.ok===false)&&tG<=A.tC&&Math.abs(F.t0+n.t-A.tC)<0.06){
     var ty=ctTipo(n),ho=ctMide(p,A,ty),g=CT_G[ty],yw=p.root.rotation.y,cy=Math.cos(yw),sy=Math.sin(yw);fPos(F,n.t,_cb);
@@ -2503,7 +2556,7 @@ function contacto(p){try{var A=p.act;if(!CT_ON||!A||REP.on||!G||G.phase==='menu'
   var V=A.vo;if(!V)return;var tl=tG-A.tC,e1=clamp((tl+0.3)/0.3,0,1),e2=clamp(1-(tl-0.06)/0.3,0,1),e=e1*e1*(3-2*e1)*e2*e2*(3-2*e2);
   /* sin salto, el cuerpo tambien baja o sube un poco (se agacha al balon) y las piernas mantienen los pies donde los puso el clip */
   var ox=V.x*e,oz=V.z*e,oy=V.j?0:clamp(V.y,-0.28,0.06)*e;
-  if(Math.abs(ox)+Math.abs(oz)+Math.abs(oy)>0.004){var nm=A.clip.name,legs=!V.j&&!p.glide&&p.air<0.01&&nm.indexOf('plancha')!==0&&nm!=='defensa_rodilla'&&B.LeftUpLeg&&B.LeftLeg&&B.LeftFoot&&B.RightUpLeg&&B.RightLeg&&B.RightFoot;
+  if(Math.abs(ox)+Math.abs(oz)+Math.abs(oy)>0.004){var nm=A.clip.name,legs=!V.j&&!p.glide&&p.air<0.01&&nm.indexOf('plancha')!==0&&nm!=='defensa_rodilla'&&nm!=='caida_golpe'&&B.LeftUpLeg&&B.LeftLeg&&B.LeftFoot&&B.RightUpLeg&&B.RightLeg&&B.RightFoot;
     if(legs){p.root.updateMatrixWorld(true);_cf1.setFromMatrixPosition(B.LeftFoot.matrixWorld);_cf2.setFromMatrixPosition(B.RightFoot.matrixWorld);B.LeftFoot.getWorldQuaternion(_cq1);B.RightFoot.getWorldQuaternion(_cq2);}else oy=0;
     p.root.position.x+=ox;p.root.position.y+=oy;p.root.position.z+=oz;
     if(legs){p.root.updateMatrixWorld(true);ik2(B.LeftUpLeg,B.LeftLeg,B.LeftFoot,_cf1);B.LeftFoot.parent.updateWorldMatrix(true,false);B.LeftFoot.parent.getWorldQuaternion(_qg);B.LeftFoot.quaternion.copy(_qg.invert()).multiply(_cq1);
@@ -2986,7 +3039,7 @@ function marcInit(){var lb=document.createElement('div');lb.id='lbx';lb.innerHTM
   '.sb.bc .pt.bump{animation:bcB .5s ease-out}@keyframes bcB{0%{transform:scale(1.45)}55%{transform:scale(0.94)}100%{transform:scale(1)}}'+
   '.sb.bc .dot{width:8px;height:8px}'+
   '.sb.bc .to{display:block;position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:-1px;padding:2px 9px 3px;border-radius:0 0 7px 7px;font-size:10px;font-weight:700;background:rgba(14,17,22,0.9);color:rgba(242,239,232,0.72);white-space:nowrap}'+
-  '.sb.bc .to.hot{background:var(--acc,#FFCF27);color:#0E1116}'+
+  '.sb.bc .to.hot{background:var(--acc,#FFCF27);color:#0E1116}.sb.bc .to.vel{background:#C6F432;color:#0E1116;font-size:12px;font-weight:800}'+
   '#ban.bc{left:50%;right:auto;transform:translateX(-50%);top:23%;padding:10px 20px 11px 16px;border-radius:10px;background:rgba(14,17,22,0.9);border-left:6px solid currentColor;font-size:25px;text-align:left;text-shadow:none;white-space:nowrap}'+
   '#ban.bc small{color:#F2EFE8;font-size:14px;margin-top:3px}#hud.bc #sp{top:66px}#hud.bc #spT{top:78px}#hud.bc #msg{top:92px}#hud.bc #rotP{max-width:calc(50% - 222px)}'+
   '#hud.bcn .sb.bc{left:calc(10px + var(--sl,0px));transform:none;top:6px}#hud.bcn .sb.bc .bcN{max-width:46px}#hud.bcn .sb.bc .bcS{padding:0 7px;gap:5px}'+
@@ -3371,7 +3424,7 @@ function tutCheck(){if(!TUT.on||TUT.hold||!G||!R||G.phase==='dead')return;var k=
 function tutHold(k){TUT.hold=k;try{$('msg').style.fontSize='19px';$('msg').style.background=CFG.acc;$('msg').style.color=TINTA;if(k!=='cho')$('btnA').className='hot tutp';sUi();}catch(e){}}
 function tutRelease(){TUT.n[TUT.hold]++;TUT.hold=null;try{$('msg').style.fontSize='';$('msg').style.background='';$('msg').style.color='';$('btnA').className='';}catch(e){}}
 function hintNow(t){holdText=t;msgHold=1.6;}
-function hudFrame(rdt){var k=ctxNow(),C=CTXT[k],bA=$('btnA'),bB=$('btnB');
+function hudFrame(rdt){mphPaso(rdt);var k=ctxNow(),C=CTXT[k],bA=$('btnA'),bB=$('btnB');
   if(k!==ctxLast){if(CTXT[ctxLast]&&CTXT[ctxLast].h){PREF.hints[ctxLast]=(PREF.hints[ctxLast]||0)+1;if(CTXT[ctxLast].m&&nuevaVis())PREF.hints['m_'+ctxLast]=(PREF.hints['m_'+ctxLast]||0)+1;}ctxLast=k;bA.textContent=L(C.b[0],C.b[1]);bA.className=C.off?'off':'';}
   var tt=timingTarget(),hot=tt!=null&&Math.abs(tt-tG)<=D.winG;if(!C.off){var cn=hot?'hot':'';if(bA.className!==cn)bA.className=cn;}
   var tr=$('tR'),lf=tt==null?9:tt-tG;if(lf<0.9&&lf>-0.25&&!C.off){var sc=1+Math.max(0,lf)*1.5,al=Math.abs(lf);tr.style.opacity='0.95';tr.style.transform='scale('+sc.toFixed(3)+')';tr.style.borderColor=al<=D.winP?VOL:(al<=D.winG?CFG.acc:'#ffffff');}else if(tr.style.opacity!=='0')tr.style.opacity='0';
@@ -3382,7 +3435,20 @@ function hudFrame(rdt){var k=ctxNow(),C=CTXT[k],bA=$('btnA'),bB=$('btnB');
   hudExtra();bubblesFrame();labelsFrame();tcHud();}
 var hx={sp:-1,full:false,rly:'',tag:'',set:''};
 function proj(x,y,z){tmpV.set(x,y,z).project(camera);return tmpV;}
-function hudExtra(){var live=G&&G.phase==='live'&&R,v,el;
+/* ======================= VELOCIDAD (0.28.0; ?mph=0 la quita) =======================
+   Lo que marca es la velocidad con la que sale el balon en el juego (la misma del vuelo), en millas por hora, en la pestana del marcador.
+   La camara lenta no la cambia. Se guarda lo mas rapido tuyo del partido para el resumen. */
+var MPH_ON=true,mphF=null,mphT=0,mphO=null,mphX='';
+try{if(new URLSearchParams(location.search).get('mph')==='0')MPH_ON=false;}catch(e){}
+function mphDe(F){return Math.round(Math.sqrt(F.v.x*F.v.x+F.v.y*F.v.y+F.v.z*F.v.z)*2.23694);}
+function mphFrame(){try{if(!MPH_ON)return;var F=R&&R.F,L0=R&&R.last,e;
+  if(F&&F!==mphF&&(F.kind==='serve'||F.kind==='spike')&&L0&&(L0.type==='serve'||L0.type==='spike')&&G.phase==='live'){mphF=F;var m=mphDe(F),yo=L0.team===0,sq=F.kind==='serve',st=G.st;
+    if(yo&&st){if(sq)st.vS=Math.max(st.vS||0,m);else st.vR=Math.max(st.vR||0,m);}
+    e=$('sTo');if(e){if(mphO==null)mphO=e.textContent;mphX=(sq?(yo?L('Tu saque ','Your serve '):L('Su saque ','Their serve ')):(yo?L('Tu remate ','Your spike '):L('Su remate ','Their spike ')))+m+' mph';e.textContent=mphX;e.classList.add('vel');mphT=2.4;}}
+  }catch(e2){}}
+function mphPaso(rdt){try{if(!(mphT>0))return;mphT-=rdt;if(mphT<=0){mphQuita();return;}var e=$('sTo');if(e&&e.textContent!==mphX){/* el marcador cambio: guarda lo suyo y deja la velocidad */mphO=e.textContent;e.textContent=mphX;e.classList.add('vel');}}catch(e){}}
+function mphQuita(){var e=$('sTo');mphT=0;if(!e||mphO==null)return;e.textContent=mphO;mphO=null;e.classList.remove('vel');}
+function hudExtra(){mphFrame();var live=G&&G.phase==='live'&&R,v,el;
   if(G&&G.sp!=null){var sp=Math.round(G.sp);if(sp!==hx.sp){hx.sp=sp;$('spI').style.width=sp+'%';var fu=sp>=100;if(fu!==hx.full){hx.full=fu;$('sp').className=fu?'full':'';var st=$('spT');st.textContent=L('Especial listo: salta y remata','Special ready: jump and spike');st.style.display=fu?'block':'none';}}}
   var rl=live&&R.contacts>=5?('Rally '+R.contacts):'';if(rl!==hx.rly){hx.rly=rl;el=$('rly');el.textContent=rl;el.style.display=rl?'block':'none';}
   /* etiqueta del jugador que controlas */
@@ -3677,7 +3743,7 @@ function endCard(){if(NET.on){nEnd();return;}var s=G.st,won=G.sc[0]>G.sc[1],rec=
   ov.innerHTML='<div class="card" style="text-align:center"><h2 style="color:'+(won?CFG.acc:HUESO)+'">'+(won?L('Ganaste','You won'):L('Perdiste','You lost'))+' · '+G.sc[0]+' : '+G.sc[1]+'</h2>'+
   '<p class="sub">'+(MODO?etapaTxt()+' · ':'')+CFG.rival+' · '+L({easy:'fácil',normal:'normal',hard:'difícil'}[curDiff()],curDiff())+(realActivo()?L(' · balón real',' · real ball'):'')+(ASSIST?L(' · asistido',' · assisted'):'')+' · '+sc.toLocaleString('es-PR')+L(' puntos',' points')+'</p><div class="stats">'+
   st(pos+'%',L('Recepción positiva (# y +)','Positive pass (# and +)'))+st(s.kill+' / '+s.att,L('Remates ganadores','Kills'))+st(eff+'%',L('Eficiencia de ataque','Attack efficiency'))+st(s.ace,'Aces')+
-  st(s.blk,L('Puntos de bloqueo','Block points'))+st(perf+'%',L('Toques perfectos','Perfect timing'))+st(s.maxRally,L('Rally más largo','Longest rally'))+st('# '+s.a+'  + '+s.b+'  ! '+s.c+'  0 '+s.d,L('Tus pases','Your passes'))+
+  st(s.blk,L('Puntos de bloqueo','Block points'))+st(perf+'%',L('Toques perfectos','Perfect timing'))+st(s.maxRally,L('Rally más largo','Longest rally'))+(MPH_ON&&s.vR?st(s.vR+' mph',L('Tu remate más rápido','Your fastest spike')):'')+(MPH_ON&&s.vS?st(s.vS+' mph',L('Tu saque más rápido','Your fastest serve')):'')+st('# '+s.a+'  + '+s.b+'  ! '+s.c+'  0 '+s.d,L('Tus pases','Your passes'))+
   '</div>'+(G.tc?'<p class="sub" style="margin-top:6px">'+L('Tiempos ','Time-outs ')+G.tc.to[0]+L(' de ',' of ')+TC_TO+' · '+L('cambios ','subs ')+G.tc.subs[0]+L(' de ',' of ')+TC_SUBS+(G.tc.dl[0]?' · '+(G.tc.dl[0]>=2?L('tarjeta roja por retraso','red card for delay'):L('tarjeta amarilla por retraso','yellow card for delay')):'')+'</p>':'')+'<p style="margin-top:8px"><b style="color:'+CFG.acc+'">+'+gain+' XP</b> · '+L('Nivel ','Level ')+L1+(L1>L0?' · <b style="color:#C6F432">'+L('Subiste de nivel.','Level up.')+un+'</b>':'')+(nd.length?'<br><span class="sub">'+L('Reto cumplido: ','Challenge done: ')+nd.join(' · ')+'</span>':'')+'</p>'+
   '<p class="sub" id="recm" style="margin-top:4px">'+(RECORDS_ON?(ASSIST?L('El modo asistido no cuenta para el top.','Assisted mode does not count for the top.'):L('Guardando tu marca…','Saving your score…')):L('Abre el juego desde '+CFG.app+' para guardar tu marca en el top.','Open the game from '+CFG.app+' to save your score.'))+'</p><div class="topl" id="tope" style="max-width:320px;margin:4px auto 0"></div>'+
   '<button class="btn" id="otra" type="button">'+L('Jugar otra vez','Play again')+'</button><button class="btn b2" id="eMenu" type="button">'+L('Menú','Menu')+'</button>'+
@@ -3858,7 +3924,8 @@ var CLIP_LIST={espera:{},espera_defensa:{},desplaza_lateral:{},desplaza_frente_a
   desplaza_def_lateral:{b6:1},desplaza_def_frente_atras:{b6:1},carrera_salto_corto:{b6:1},carrera_trote:{b6:1},carrera_rapida:{b6:1},
   saque_flotante:{contact:0.4983},saque_salto:{takeoff:0.6176,landing:0.739,contact:0.6875},celebra_1:{},celebra_2:{},lamenta_1:{},
   bloqueo_izq:{takeoff:0.7169,landing:0.8382,contact:0.75},bloqueo_der:{takeoff:0.5363,landing:0.7039,contact:0.6201},voleo_izq:{contact:0.5812},voleo_der:{contact:0.3},
-  plancha_izq:{contact:0.3348},plancha_der:{contact:0.3012},celebra_3:{},lamenta_2:{},ataque_corto:{takeoff:0.4555,landing:0.6545,contact:0.5602,b6:1}};
+  plancha_izq:{contact:0.3348},plancha_der:{contact:0.3012},celebra_3:{},lamenta_2:{},ataque_corto:{takeoff:0.4555,landing:0.6545,contact:0.5602,b6:1},
+  recibo_atras:{contact:0.4251,b6:1},plancha_atras:{contact:0.3,b6:1},caida_golpe:{b6:1},lamenta_3:{b6:1}};
 /* ======================= NUMEROS EN EL UNIFORME (0.18.3) =======================
    Carlos, 20 nov. 2026: el numero real de cada jugador en la espalda y en el pecho (la regla FIVB los pide en los dos lados), con los
    colores de cada uniforme; los rivales de la maquina con numeros fijos. Los numeros salen de los rosters de STATION y de Angels
