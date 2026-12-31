@@ -186,7 +186,8 @@ try{if(!(window.VOLEII&&window.VOLEII.T3)){window.BB6_MOTOR=false;document.write
 <script>
 (function(){
 'use strict';
-var APP_VERSION='0.28.0',ASSET_V='2';
+var APP_VERSION='0.29.0',ASSET_V='2';
+/* 0.29.0 (Carlos, 30 dic.): los toques cortos del rival no se podian defender (16 de 100 en Normal). Ver TOQUES CORTOS. ?cortos=0 lo quita. */
 /* 0.28.0 (Carlos, 30 dic.): remates distintos con las dos capturas que ya compro, el colocador y el receptor usan las capturas que no se veian,
    y la velocidad del saque y del remate en el marcador. Ver REMATES Y GESTOS DISTINTOS y VELOCIDAD. ?gestos=0 y ?mph=0 los quitan. */
 /* 0.27.0 (Carlos, 30 dic.): el saque a la esquina profunda de Z5 hacia ace muy facil. El pasador rival llegaba, pero justo, y la perdia 4 de cada
@@ -1462,7 +1463,7 @@ var MLV='easy';
    partidas en linea no usan esto. */
 var NIV_ON=true,NIV_K={easy:0.55,normal:1,hard:1.55};
 try{if(new URLSearchParams(location.search).get('niveles')==='0')NIV_ON=false;}catch(e){}
-function nivAplica(n){try{if(!NIV_ON||NIV_K[n]==null)return;var k=NIV_K[n],a=k<=1?DIFFS.easy.ai:DIFFS.normal.ai,b=k<=1?DIFFS.normal.ai:DIFFS.hard.ai,q=k<=1?k:k-1,z;
+function nivAplica(n){try{if(!NIV_ON||NIV_K[n]==null)return;var k=(n==='hard'&&CORTO_ON)?1.75:NIV_K[n],a=k<=1?DIFFS.easy.ai:DIFFS.normal.ai,b=k<=1?DIFFS.normal.ai:DIFFS.hard.ai,q=k<=1?k:k-1,z;
     for(z in a)D.ai[z]=a[z]+(b[z]-a[z])*q;}catch(e){if(window.console)console.error(e);}}
 function newMatch(tut){MLV=tut?'easy':(DIFFS[curDiff()]?curDiff():'easy');marcPrev[0]=-1;marcPrev[1]=-1;var B=DIFFS[tut?'easy':curDiff()]||DIFFS.easy,k;D={};for(k in B)D[k]=B[k];D.ai={};for(k in B.ai)D.ai[k]=B.ai[k];if(!tut)nivAplica(MLV);ASSIST=tut?true:!!PREF.assist;
   TUT.on=!!tut;TUT.hold=null;TUT.n={srv1:0,rec:0,att:0,aim:0,blk:0,cho:0};
@@ -1517,6 +1518,7 @@ function setupFirst(F,team){F.to=team;R.touches=0;R.next=null;
   var n={type:'first',team:team,t:tc,p:fPos(F,tc,new V3()),pl:null,r:(F.kind==='spike'||F.kind==='blockback')?D.digR:D.magR};R.next=n;
   for(var ci=0;ci<ALL.length;ci++)ALL[ci].task=null;
   if(team===0){n.pl=nearestUs(n.p,F.kind==='serve'?LU(0).pass:null);if(PRIMER_ON)n.pl=primerOtro(n.pl,n.p,F.kind);setCtrl(n.pl);R.recv={press:null,d0:null,anim:false,dv:false,save:false};
+    if(CORTO_ON&&F.kind==='tip'&&F.inb&&!BOT.sim)pop('',L('Toque corto','Short tip'),CFG.acc);
     if(F.kind==='soft'||F.kind==='free'||F.kind==='blockback'){G.st.f1++;if(n.pl===TEAM[0].pl[0])G.st.s1++;}}
   else aiFirstPlan(F,n);}
 /* ======================= RECEPCION DEL SAQUE RIVAL (0.19.0; ?recep=0 vuelve a la de antes) =======================
@@ -1768,7 +1770,7 @@ function resolveHit(n,F){var pl=n.pl,team=n.team,Fh,L2,kind='spike';R.contacts++
      se toma antes en liveAI y aqui se usa esa misma */
   G.st.aiAtt++;var dc=n.pre||aiAim(ball.position.x),v=dc.v,tgt=dc.tgt;kind=dc.kind;
   if(dc.net){Fh=flightToFloor('spike',ball.position,{x:dc.nx,z:-0.45},0.4);Fh.pace=0.5;R.F=Fh;Fh.to=1;R.last={team:1,pl:pl,type:'spike'};R.note='net';R.next=null;sHit(0.6);R.mode[1]='def';return;}
-  if(kind==='tip'){Fh=overNet('tip',ball.position,tgt,0.95,0.3);Fh.pace=0.15;sSet();}
+  if(kind==='tip'){Fh=overNet('tip',ball.position,tgt,CORTO_ON?CORTO_T:0.95,0.3);Fh.pace=0.15;sSet();}
   else{Fh=spikeFlight(ball.position,tgt,v);sHit(Fh.pace);shakeA=0.04+0.08*Fh.pace;}
   R.F=Fh;R.last={team:1,pl:pl,type:kind};R.mode[1]='def';
   evalBlock(Fh,0);if(!Fh.blk)setupFirst(Fh,0);else{Fh.to=0;}}
@@ -2126,11 +2128,26 @@ try{$('bTo').addEventListener('pointerdown',function(ev){try{ev.stopPropagation(
 var _uv={x:0,z:0,snap:false};
 function steer(o,p,x,z,vmax){var dx=x-p.x,dz=z-p.z,d=hyp(dx,dz);if(d<0.03){o.x=0;o.z=0;return;}var sp=Math.min(vmax,d*7);o.x=dx/d*sp;o.z=dz/d*sp;}
 /* velocidad del jugador que controlas: el pulgar manda; cerca de la marca el iman completa los ultimos pasos */
+/* ======================= TOQUES CORTOS (0.29.0; ?cortos=0 lo quita) =======================
+   Medido: el toque rival caia en 0.88 s y el defensor mas cercano quedaba a 3.4 m; un jugador con reaccion normal defendia 16 de 100 en Normal y
+   7 de 100 en Dificil, y cerca de un tercio era imposible. La formacion no cambia y nadie se mueve antes del golpe. Lo nuevo:
+   Lectura: antes del golpe el brazo del que va a tocar se ve estirado y alto, no armado atras. En Normal, ademas, el destello sale en su mano y la
+      raya es corta (en el remate sale en el hombro). Al salir el balon, un aviso.
+   Reaccion: cuando el toque ya salio, tu defensor da el primer paso solo, despues de su tiempo de reaccion. Si mueves el control hacia el balon,
+      va a toda velocidad y se le corrige el rumbo; si lo mueves hacia otro lado, manda tu control. Hay que tocar Recibir igual que siempre.
+   Nivel: en Dificil el rival sube de 1.55 a 1.75 (NIV_K), para que defender mas toques no regale el nivel.
+   Alcance: la plancha al toque llega un poco mas lejos, con pase malo. El toque rival va un poco mas alto (1 s en vez de 0.95). */
+var CORTO_ON=true,CORTO_T=1,CORTO_N={easy:[0.29,0.72,0.6],normal:[0.27,0.8,0.85],hard:[0.24,0.85,1.1]};
+try{if(new URLSearchParams(location.search).get('cortos')==='0')CORTO_ON=false;}catch(e){}
+function cortoPaso(o,F,dx,dz,d){if(!CORTO_ON||F.kind!=='tip'||!F.inb||!(d>0.15))return;var c=CORTO_N[MLV]||CORTO_N.normal;if(F.t<c[0])return;
+  var m=hyp(JX,JZ),ux=dx/d,uz=dz/d;if(m<0.25){o.x=ux*USER_V*c[1];o.z=uz*USER_V*c[1];return;}
+  if((JX*ux+JZ*uz)/m<0.5)return;var x=JX/m+ux*1.5,z=JZ/m+uz*1.5,l=hyp(x,z)||1;o.x=x/l*USER_V;o.z=z/l*USER_V;}
 function userVel(p){var n=R.next,F=R.F,o=_uv;o.x=JX*USER_V;o.z=JZ*USER_V;o.snap=false;
   if(n&&F&&n.team===0&&n.pl===p){
     if(n.type==='first'){var tl=n.t-F.t,dx=n.p.x-p.x,dz=n.p.z-p.z,d=hyp(dx,dz),want=F.inb||R.recv.press!=null;
       if(want){if(tl<MAG_T&&d<=n.r){if(R.recv.d0==null)R.recv.d0=d;if(d>0.02){var sp=Math.min(9.5,d/Math.max(tl,0.03));o.x=dx/d*sp;o.z=dz/d*sp;}else{o.x=0;o.z=0;}o.snap=true;}
-        else if(ASSIST)steer(o,p,n.p.x,n.p.z,4.6);}}
+        else if(ASSIST)steer(o,p,n.p.x,n.p.z,(CORTO_ON&&F.kind==='tip')?USER_V:4.6);
+        else cortoPaso(o,F,dx,dz,d);}}
     else if(n.type==='free'||(n.type==='hit'&&R.att&&R.att.late))steer(o,p,n.p.x,n.p.z+0.15,8);
     }
   /* la carrera de ataque es automatica: arranca sola para llegar a la marca justo al despegue; el pulgar queda libre para apuntar */
@@ -2343,14 +2360,15 @@ function gesCaePaso(p){if(tG<p.cae)return;if(tG-p.cae<0.3&&G&&(G.phase==='live'|
 /* mezcla de los dos remates. u: punto de la captura; s: segundos de captura desde el contacto */
 function gesMezcla(p,A,u,w){try{var n=A.clip.name;if(!GES_ON||!MOV_ON||(n!=='ataque'&&n!=='ataque_corto')||A.jump===false)return;var o=CLIPS[n==='ataque'?'ataque_corto':'ataque'];if(!o)return;
   var s=(u-A.mark)*A.clip.dur;if(s<-0.45||s>0.7)return;var E=p.ge||(p.ge=gesRasgo(p)),a=E.mz*gesS(s,-0.45,-0.24)*(1-gesS(s,-0.3,-0.04)),b=0;
-  if(s>0&&A.gs!=null)b=(n==='ataque'?A.gs:(1-A.gs)*(0.45+0.5*E.mz))*gesS(s,-0.01,0.12);a*=w;b*=w;if(a<0.01&&b<0.01)return;if(!poseGe)poseGe=newPose();clipPose(o,o.marks.contact+s/o.dur,poseGe);
+  if(s>0&&A.gs!=null)b=(n==='ataque'?A.gs:(1-A.gs)*(0.45+0.5*E.mz))*gesS(s,-0.01,0.12);/* va a tocar: el brazo se estira arriba desde antes del golpe; es lo que se lee */
+  if(CORTO_ON&&n==='ataque'&&s<=0&&R&&R.next&&R.next.pl===p&&R.next.pre&&R.next.pre.kind==='tip')a=Math.max(a,gesS(s,-0.24,-0.1));a*=w;b*=w;if(a<0.01&&b<0.01)return;if(!poseGe)poseGe=newPose();clipPose(o,o.marks.contact+s/o.dur,poseGe);
   var L=a>=0.01?GES_UP:GES_BR,k=a>=0.01?a:b,i,q,g;for(i=0;i<L.length;i++){q=p.pose.q[L[i]];g=poseGe.q[L[i]];if(!q||!g)continue;_f[0]=k;qMix4(q,q._x,q._y,q._z,q._w,g._x,g._y,g._z,g._w);}
   }catch(e){if(window.console)console.error(e);}}
 /* hacia donde va el balon visto por el que remata: positivo, a su izquierda */
 function gesRumbo(p,A){var dx,dz,y=p.yaw,L0=R&&R.last,F=R&&R.F,f;
   if(A.gr==null&&tG>=A.tC-0.002&&L0&&L0.pl===p&&F&&(L0.type==='spike'||L0.type==='tip')){dx=F.v.x;dz=F.v.z;A.gr=clamp(wrapPi(Math.atan2(dx,dz)-y),-0.9,0.9);A.gs=L0.type==='tip'?1:clamp((0.5-F.pace)/0.25,0,0.7);}
   if(A.gr!=null)f=A.gr;
-  else{var at=null,A0=R&&R.att,n=R&&R.next;if(p.team===0&&A0&&A0.pl===p&&A0.aim)at=A0.aim;else if(n&&n.pl===p&&n.pre&&n.pre.tgt)at=n.pre.tgt;f=at?clamp(wrapPi(Math.atan2(at.x-p.x,at.z-p.z)-y),-0.9,0.9):0;}
+  else{var at=null,A0=R&&R.att,n=R&&R.next;if(p.team===0&&A0&&A0.pl===p&&A0.aim)at=A0.aim;else if(n&&n.pl===p&&n.pre&&n.pre.tgt&&lectOn())at=n.pre.tgt;f=at?clamp(wrapPi(Math.atan2(at.x-p.x,at.z-p.z)-y),-0.9,0.9):0;}
   if(p.team===0&&ZUR_ON&&zurEs(p))f=-f;A.gf=A.gf==null?f:A.gf+(f-A.gf)*0.2;return A.gf;}
 /* giros de tronco, brazos y piernas sobre la captura; con la mano que lee el juego no se toca nada */
 function gesGira(p){try{var A=p.act;if(!GES_ON||!MOV_ON||!A||!G||G.phase==='menu'||REP.on)return;var n=A.clip.name;if(n!=='ataque'&&n!=='ataque_corto')return;if(leeMano(p)&&!p.h3)return;
@@ -2751,6 +2769,7 @@ function liveAI(){var n=R.next,F=R.F,b=R.aiBlk,tC,p,d,i,e;
   if(!n||!F)return;
   if(n.team===1){if(NET.on)return;
     if(n.type==='hit'&&!n.pre&&n.pl&&n.p&&lectOn()&&(MLV==='easy'||F.t>=n.t-0.58))n.pre=aiAim(n.p.x);
+    else if(CORTO_ON&&!TUT.on&&MLV==='hard'&&n.type==='hit'&&!n.pre&&n.pl&&n.p&&(!BOT.sim||LECT_SIM)&&F.t>=n.t-0.22)n.pre=aiAim(n.p.x);
     if(n.type==='first'&&n.rec){if(!n.an&&n.pl&&n.t-F.t<0.4&&(n.esp==null||F.t>=n.esp)){n.an=true;recepGesto(n,F);}}
     else if(n.type==='first'&&!n.an&&n.pl&&n.t-F.t<0.5){n.an=true;var dive=!n.ok||n.slack<0.3;tC=F.t0+n.t;
       setAct(n.pl,dive?diveClip(n.pl,n.p):(F.pace>0.78?'defensa_rodilla':'recibo_frente'),tC,{lead:0.4,tail:dive?0.9:0.45,fout:0.35});if(dive){n.pl.task=null;n.pl.glide={x:n.p.x,z:n.p.z,t:tC,v:n.ok?12:8.5};n.pl.lock=tC+1.0;}}
@@ -2762,7 +2781,7 @@ function liveAI(){var n=R.next,F=R.F,b=R.aiBlk,tC,p,d,i,e;
       setAct(p,clip,tC,{lead:0.4,tail:dv?0.9:0.45,fout:0.35});
       if(dv){R.recv.dv=true;if(R.recv.d0==null)R.recv.d0=d;p.glide={x:n.p.x,z:n.p.z,t:tC,v:11};p.lock=tC+0.9;}}
     /* plancha de salvada: el balon cae fuera de tu alcance, pero a menos de un metro mas: el jugador se lanza y lo salva con pase malo */
-    else if(want&&R.recv.press!=null&&d<=n.r+0.55&&n.t-F.t<0.38){R.recv.anim=true;R.recv.dv=true;R.recv.save=true;R.recv.d0=n.r;setAct(p,diveClip(p,n.p),tC,{lead:0.36,tail:0.9,fout:0.35});p.glide={x:n.p.x,z:n.p.z,t:tC,v:12};p.lock=tC+0.95;}
+    else if(want&&R.recv.press!=null&&d<=n.r+((CORTO_ON&&F.kind==='tip')?(CORTO_N[MLV]||CORTO_N.normal)[2]:0.55)&&n.t-F.t<0.38){R.recv.anim=true;R.recv.dv=true;R.recv.save=true;R.recv.d0=n.r;setAct(p,diveClip(p,n.p),tC,{lead:0.36,tail:0.9,fout:0.35});p.glide={x:n.p.x,z:n.p.z,t:tC,v:12};p.lock=tC+0.95;}
     else if(want&&d<3.8&&n.t-F.t<0.2){R.recv.anim=true;setAct(p,diveClip(p,n.p),tC,{lead:0.3,tail:0.9,fout:0.35});var gk=(R.recv.press!=null||ASSIST)?0.6:0.2;p.glide={x:lerp(p.x,n.p.x,gk),z:lerp(p.z,n.p.z,gk),t:tC};p.lock=tC+0.95;}}
   if(n.type==='hit'&&R.att&&!R.att.jumped&&ASSIST&&F.t>=R.att.tTake+0.03)userJump(D.winP*1.5);
   if(n.type==='hit'&&R.att&&!R.att.jumped&&!R.att.late&&F.t>=R.att.tTake+0.14)R.att.late=true;
@@ -3085,9 +3104,10 @@ function lecturaStep(dt){if(!lecZona||(BOT.sim&&!LECT_SIM))return;try{var n=R&&R
     lecLane.position.set((x0+pr.tgt.x)/2,0.02,lz/2);lecLane.rotation.set(-Math.PI/2,0,-Math.atan2(lz,lx));lecLane.scale.set(ll,1,1);lecRed.position.set(clamp(x0,-4.7,4.7),NET_H-0.5,0.03);
     if(lecN!==n){lecN=n;lecHint('lecF','La marca en el piso dice adónde va el remate rival: bloquea o defiende ahí','The mark on the floor shows where the rival spike goes: block or dig there');}}
   lecA+=(ta-lecA)*Math.min(1,dt*12);lecZona.material.opacity=lecA*0.95;lecLane.material.opacity=lecA*0.9;lecRed.material.opacity=lecA*(0.55+0.2*Math.sin(tAll*9));
-  if(pr&&!pr.net&&pr.tgt&&MLV==='normal'&&left<0.58&&left>0.22){var pl=n.pl,sb=pl.bones&&(pl.bones.RightArm||pl.bones.RightShoulder);
+  if(pr&&!pr.net&&pr.tgt&&MLV==='normal'&&left<0.58&&left>0.22){var pl=n.pl,co=CORTO_ON&&pr.kind==='tip',sb=pl.bones&&((co&&pl.bones.RightHand)||pl.bones.RightArm||pl.bones.RightShoulder);
     if(sb){tg=1;pl.root.updateMatrixWorld(true);sb.getWorldPosition(_lv);lecGlow.position.copy(_lv);lecGlow.quaternion.copy(camera.quaternion);var gs=0.85+0.18*Math.sin(tAll*30);lecGlow.scale.set(gs,gs,1);
-      var an=Math.atan2(pr.tgt.z-_lv.z,pr.tgt.x-_lv.x);lecDir.position.set(_lv.x+Math.cos(an)*0.95,_lv.y-0.05,_lv.z+Math.sin(an)*0.95);lecDir.rotation.set(-Math.PI/2,0,-an);lecDir.scale.set(1.9,2.2,1);}
+      var an=Math.atan2(pr.tgt.z-_lv.z,pr.tgt.x-_lv.x);var ld=co?0.8:1.9;lecDir.position.set(_lv.x+Math.cos(an)*ld*0.5,_lv.y-0.05,_lv.z+Math.sin(an)*ld*0.5);lecDir.rotation.set(-Math.PI/2,0,-an);lecDir.scale.set(ld,2.2,1);
+      if(co)lecHint('lecT','Destello en la mano y raya corta: viene un toque. Prepárate para correr al frente','Flash on the hand and a short line: a tip is coming. Get ready to run forward');}
     if(lecN!==n){lecN=n;lecHint('lecN','El destello en el hombro del atacante dice hacia dónde va a rematar','The flash on the hitter’s shoulder shows where the spike will go');}}
   lecG+=(tg-lecG)*Math.min(1,dt*14);lecGlow.material.opacity=lecG*0.9;lecDir.material.opacity=lecG*0.85;
   /* momento justo del bloqueo: destello blanco en la mano del atacante, una vez por remate, si tu bloqueas */
